@@ -9,7 +9,7 @@ try_node() {
   cand="$1"
   if [ -z "$cand" ] || [ ! -x "$cand" ]; then return 1; fi
   ver="$("$cand" -p "process.versions.node" </dev/null 2>/dev/null || true)"
-  major="$(printf "%s" "$ver" | cut -d. -f1)"
+  major="${ver%%.*}"
   case "$major" in
     ""|*[!0-9]*) return 1 ;;
   esac

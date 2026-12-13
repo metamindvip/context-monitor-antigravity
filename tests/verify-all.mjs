@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
+  chmodSync,
   closeSync,
   copyFileSync,
   cpSync,
@@ -3232,8 +3233,17 @@ await checkAsync('21. [P2-06..P2-10] Unified PLUGIN_DATA state, Unicode path/run
   if (shBin) {
     const fakeBin = join(TEMP_DIR, 'p2-07-fake-node16');
     mkdirSync(fakeBin, { recursive: true });
-    writeFileSync(join(fakeBin, 'node'), '#!/bin/sh\nif [ "$1" = "-p" ]; then echo "16.20.2"; exit 0; fi\nif [ "$1" = "-v" ]; then echo "v16.20.2"; exit 0; fi\nexit 0\n', 'utf8');
-    // Test with CAPTURED_NODE pointing to real node -> succeeds even when fake v16 is first on PATH
+    const fakeNode16Path = join(fakeBin, 'node');
+    writeFileSync(
+      fakeNode16Path,
+      '#!/bin/sh\nif [ "$1" = "-p" ]; then echo "16.20.2"; exit 0; fi\nif [ "$1" = "-v" ]; then echo "v16.20.2"; exit 0; fi\nexit 0\n',
+      { encoding: 'utf8', mode: 0o755 },
+    );
+    try { chmodSync(fakeNode16Path, 0o755); } catch {}
+    const minimalShPath = process.platform === 'win32'
+      ? `${fakeBin}:${dirname(shBin)}`
+      : `${fakeBin}:/usr/bin:/bin`;
+    // Test with CAPTURED_NODE pointing to real node -> succeeds even when fake v16 is first on PATH (and even with PATH=/bin only!)
     const customRunSh = join(TEMP_DIR, 'p2-07-run-node-test.sh');
     const realNodePosix = process.execPath.replace(/\\/g, '/');
     writeFileSync(
@@ -3251,14 +3261,15 @@ await checkAsync('21. [P2-06..P2-10] Unified PLUGIN_DATA state, Unicode path/run
     // Test with ONLY fake Node 16 -> MUST exit 126 (never run Node < 18!)
     const only16Sh = join(TEMP_DIR, 'p2-07-only16.sh');
     const srcSh = readFileSync(join(PLUGIN_DIR, 'bin', 'run-node.sh'), 'utf8');
-    // Isolate candidate list to only fakeBin/node so host /usr/local/bin/node isn't picked
+    // Isolate candidate list to only fakeBin/node so host /usr/local/bin/node or /usr/bin/node isn't picked
     const isolated16 = srcSh
-      .replace(/CAPTURED_NODE=''/g, `CAPTURED_NODE='${join(fakeBin, 'node').replace(/\\/g, '/')}'`)
-      .replace(/for candidate in[\s\S]*?done\n/m, ':\n');
+      .replace(/CAPTURED_NODE=''/g, `CAPTURED_NODE='${fakeNode16Path.replace(/\\/g, '/')}'`)
+      .replace(/for candidate in[\s\S]*?done\n/m, ':\n')
+      .replace(/try_node "\/usr\/bin\/node" \|\| true/g, ':');
     writeFileSync(only16Sh, isolated16, 'utf8');
     const sh126 = spawnSync(shBin, [only16Sh, '-v'], {
       encoding: 'utf8',
-      env: { PATH: `${fakeBin}:${dirname(shBin)}`, HOME: FAKE_HOME },
+      env: { PATH: minimalShPath, HOME: FAKE_HOME },
     });
     assert.equal(sh126.status, 126, `run-node.sh with only Node 16 MUST exit 126, got ${sh126.status}: ${sh126.stderr}`);
 
