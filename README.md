@@ -1,6 +1,6 @@
 # Context Monitor for Google Antigravity (`v3.4.2`) — by Meta Mind
 
-**English** | [Tiếng Việt (Vietnamese)](README.vi.md)
+**English** | [Tiếng Việt](README.vi.md) | [简体中文](docs/zh-CN/README.md) | [繁體中文](docs/zh-TW/README.md) | [日本語](docs/ja/README.md) | [한국어](docs/ko/README.md) | [Español](docs/es/README.md) | [Français](docs/fr/README.md) | [Deutsch](docs/de/README.md) | [Português](docs/pt/README.md) | [Italiano](docs/it/README.md) | [Polski](docs/pl/README.md) | [Bahasa Indonesia](docs/id/README.md) | [ไทย](docs/th/README.md) | [हिन्दी](docs/hi/README.md)
 
 [![Version](https://img.shields.io/badge/version-3.4.2-4f8ff7)](#documentation)
 [![Google Antigravity](https://img.shields.io/badge/Google%20Antigravity-Plugin%20%2B%20MCP%20App%20(SEP--1865)-34a853)](#how-context-monitor-works)
@@ -442,6 +442,24 @@ node scripts/deploy-to-antigravity.mjs
 ### Tiếng Việt (secondary)
 - [Giới thiệu và cài đặt nhanh (Tiếng Việt)](README.vi.md)
 - [Hướng dẫn sử dụng chi tiết, cơ chế hoạt động và xử lý lỗi](docs/vi/HUONG_DAN_CHI_TIET.md)
+
+### Additional languages (13 native guides)
+
+| Language | Overview and quickstart | Detailed guide, how it works, and troubleshooting |
+|---|---|---|
+| **简体中文 (Simplified Chinese)** | [简介与快速安装（简体中文）](docs/zh-CN/README.md) | [详细使用指南、工作原理与故障排除](docs/zh-CN/GUIDE.md) |
+| **繁體中文 (Traditional Chinese)** | [簡介與快速安裝（繁體中文）](docs/zh-TW/README.md) | [詳細使用指南、運作原理與疑難排解](docs/zh-TW/GUIDE.md) |
+| **日本語 (Japanese)** | [概要とクイックインストール（日本語）](docs/ja/README.md) | [詳細ガイド・仕組み・トラブルシューティング](docs/ja/GUIDE.md) |
+| **한국어 (Korean)** | [소개 및 빠른 설치 (한국어)](docs/ko/README.md) | [상세 사용 가이드, 작동 원리 및 문제 해결](docs/ko/GUIDE.md) |
+| **Español (Spanish)** | [Introducción e instalación rápida (Español)](docs/es/README.md) | [Guía detallada, cómo funciona y solución de problemas](docs/es/GUIDE.md) |
+| **Français (French)** | [Présentation et installation rapide (Français)](docs/fr/README.md) | [Guide détaillé, fonctionnement et dépannage](docs/fr/GUIDE.md) |
+| **Deutsch (German)** | [Übersicht und Schnellinstallation (Deutsch)](docs/de/README.md) | [Ausführliche Anleitung, Funktionsweise und Fehlerbehebung](docs/de/GUIDE.md) |
+| **Português (Brasil)** | [Visão geral e instalação rápida (Português)](docs/pt/README.md) | [Guia detalhado, como funciona e solução de problemas](docs/pt/GUIDE.md) |
+| **Italiano (Italian)** | [Panoramica e installazione rapida (Italiano)](docs/it/README.md) | [Guida dettagliata, funzionamento e risoluzione problemi](docs/it/GUIDE.md) |
+| **Polski (Polish)** | [Przegląd i szybka instalacja (Polski)](docs/pl/README.md) | [Szczegółowy przewodnik, zasada działania i rozwiązywanie problemów](docs/pl/GUIDE.md) |
+| **Bahasa Indonesia** | [Ringkasan dan instalasi cepat (Bahasa Indonesia)](docs/id/README.md) | [Panduan lengkap, cara kerja, dan pemecahan masalah](docs/id/GUIDE.md) |
+| **ไทย (Thai)** | [ภาพรวมและการติดตั้งอย่างรวดเร็ว (ภาษาไทย)](docs/th/README.md) | [คู่มือฉบับเต็ม กลไกการทำงาน และการแก้ปัญหา](docs/th/GUIDE.md) |
+| **हिन्दी (Hindi)** | [परिचय और त्वरित इंस्टॉलेशन (हिन्दी)](docs/hi/README.md) | [विस्तृत गाइड, कार्यप्रणाली और समस्या निवारण](docs/hi/GUIDE.md) |
 
 ---
 

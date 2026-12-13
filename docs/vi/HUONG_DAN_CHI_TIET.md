@@ -1,6 +1,6 @@
 # Hướng dẫn chi tiết, cơ chế hoạt động và xử lý lỗi — Context Monitor (`v3.4.2`)
 
-[English (Technical and multilingual guide)](../HOW_IT_WORKS.md) | **Tiếng Việt**
+[← Giới thiệu và cài đặt nhanh (Tiếng Việt)](../../README.vi.md) | [English (Technical and multilingual guide)](../HOW_IT_WORKS.md) | **Tiếng Việt**
 
 Tài liệu này giải thích dễ hiểu và **chính xác về mặt kỹ thuật** cách **Context Monitor** hoạt động bên trong Google Antigravity, cách sử dụng hệ thống 15 ngôn ngữ, ý nghĩa từng con số trên giao diện, và cách xử lý các tình huống thường gặp.
 
