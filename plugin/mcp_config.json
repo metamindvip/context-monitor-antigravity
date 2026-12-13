@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "cm": {
+      "command": "node",
+      "args": [
+        "${PLUGIN_ROOT}/server/mcp-server.bundle.mjs"
+      ]
+    }
+  }
+}

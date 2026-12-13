@@ -1,0 +1,31 @@
+{
+  "name": "antigravity-context-monitor",
+  "version": "3.4.2",
+  "author": "David Pham <contact@metamind.vip> (https://metamind.vip)",
+  "homepage": "https://metamind.vip",
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "bin": {
+    "antigravity-context-monitor": "./cli.mjs"
+  },
+  "scripts": {
+    "build:ui": "node scripts/build-ui.mjs",
+    "build:server": "node scripts/build-server.mjs",
+    "build:ide": "node ../ide-extension/scripts/build-ide.mjs",
+    "build:notices": "node ../scripts/generate-third-party-notices.mjs",
+    "build": "node scripts/build-ui.mjs && node scripts/build-server.mjs && node --input-type=commonjs -e \"const fs=require('node:fs'),cp=require('node:child_process');for(const p of ['../scripts/generate-third-party-notices.mjs','../ide-extension/scripts/build-ide.mjs']){if(fs.existsSync(p)){const r=cp.spawnSync(process.execPath,[p],{stdio:'inherit'});if(r.status!==0)process.exit(r.status??1);}}\"",
+    "build:all": "npm run build:ui && npm run build:server && npm run build:notices && npm run build:ide"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/ext-apps": "^1.0.0",
+    "@modelcontextprotocol/sdk": "^1.27.0",
+    "zod": "^4.6.6"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0"
+  }
+}

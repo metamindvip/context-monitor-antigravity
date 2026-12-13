@@ -1,0 +1,31 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "context-monitor",
+  "displayName": "Context Monitor — Meta Mind",
+  "version": "3.4.2",
+  "description": "Real-time 15-language context window & token usage monitor: interactive side panel, zero-token status hook, /swarm telemetry, and /context.",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "/context",
+    "Open Context Monitor to inspect current context window token usage",
+    "Check which steps consumed the most tokens in this session"
+  ],
+  "author": {
+    "name": "David Pham (Meta Mind)",
+    "email": "contact@metamind.vip",
+    "url": "https://metamind.vip"
+  },
+  "homepage": "https://metamind.vip",
+  "repository": "https://github.com/metamindvip/context-monitor-antigravity",
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "keywords": [
+    "context-window",
+    "tokens",
+    "telemetry",
+    "monitor",
+    "swarm",
+    "subagents",
+    "mcp-app",
+    "multilingual"
+  ]
+}

@@ -1,0 +1,127 @@
+name: Cross-Platform Verification (Windows, macOS, Linux)
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  runtime-zero-npm:
+    name: Zero-npm runtime on ${{ matrix.os }} (Node ${{ matrix.node }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+        node: [18, 20, 22]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js ${{ matrix.node }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+
+      - name: Verify zero-npm prebuilt runtime, isolated install, CLI, and state-safe uninstall
+        run: |
+          test ! -d plugin/node_modules
+          SMOKE_ROOT="$RUNNER_TEMP/cm-zero-npm-smoke"
+          SMOKE_HOME="$SMOKE_ROOT/home"
+          CUSTOM_PLUGIN="$SMOKE_ROOT/custom-plugin"
+          CUSTOM_IDE="$SMOKE_ROOT/custom-ide-ext"
+          FIXTURE_STATE="$SMOKE_ROOT/fixture-state"
+          SENTINEL_STATE="$SMOKE_HOME/.gemini/config/context-monitor-state/prefs.json"
+
+          rm -rf "$SMOKE_ROOT"
+          mkdir -p "$SMOKE_HOME/.gemini/config/context-monitor-state" "$FIXTURE_STATE"
+          printf '{"defaults":{"language":"en","targetLimit":128000},"perConversation":{}}\n' > "$SENTINEL_STATE"
+          printf '{"defaults":{"language":"ja","targetLimit":200000},"perConversation":{}}\n' > "$FIXTURE_STATE/prefs.json"
+          BEFORE_HASH="$(node -e "const c=require('node:crypto'),f=require('node:fs');console.log(c.createHash('sha256').update(f.readFileSync(process.argv[1])).digest('hex'));" "$SENTINEL_STATE")"
+
+          HOME="$SMOKE_HOME" USERPROFILE="$SMOKE_HOME" CONTEXT_MONITOR_STATE_DIR="$FIXTURE_STATE" \
+            node install.mjs --target "$CUSTOM_PLUGIN" --ide-ext-dir "$CUSTOM_IDE" --skip-refresh
+          HOME="$SMOKE_HOME" USERPROFILE="$SMOKE_HOME" CONTEXT_MONITOR_STATE_DIR="$FIXTURE_STATE" \
+            node "$CUSTOM_PLUGIN/cli.mjs" --help
+          HOME="$SMOKE_HOME" USERPROFILE="$SMOKE_HOME" CONTEXT_MONITOR_STATE_DIR="$FIXTURE_STATE" \
+            node "$CUSTOM_PLUGIN/uninstall.mjs" --ide-ext-dir "$CUSTOM_IDE"
+
+          test ! -d "$CUSTOM_PLUGIN"
+          test -f "$SENTINEL_STATE"
+          AFTER_HASH="$(node -e "const c=require('node:crypto'),f=require('node:fs');console.log(c.createHash('sha256').update(f.readFileSync(process.argv[1])).digest('hex'));" "$SENTINEL_STATE")"
+          test "$BEFORE_HASH" = "$AFTER_HASH"
+          test -f "$FIXTURE_STATE/prefs.json"
+          rm -rf "$SMOKE_ROOT"
+
+      - name: Run local Node fallback schema, skill, MCP, hook, and legal parity check
+        run: node scripts/validate-plugin-fallback.mjs
+
+      - name: Run official Antigravity CLI strict validation (when agy is available)
+        run: |
+          if command -v agy >/dev/null 2>&1; then
+            agy --version
+            agy plugin validate --strict plugin
+          else
+            echo "[ci] SKIP: Official 'agy plugin validate --strict plugin' skipped because 'agy' CLI is not preinstalled on this runner."
+          fi
+
+  build-and-regression:
+    name: Build & regression on ${{ matrix.os }} (Node ${{ matrix.node }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+        node: [20, 22]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js ${{ matrix.node }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+
+      - name: Install pinned build/test dependencies from lockfile
+        run: |
+          cd plugin && npm ci
+
+      - name: Audit production dependency lockfile
+        run: |
+          cd plugin && npm audit --omit=dev --package-lock-only
+
+      - name: Run full automated regression suite
+        run: node tests/verify-all.mjs
+
+      - name: Clean rebuild from source & enforce byte-for-byte committed artifact parity
+        run: |
+          cd plugin && npm run build
+          cd ..
+          echo "[ci] Verifying committed artifacts match clean rebuild byte-for-byte..."
+          git diff --stat
+          git diff --exit-code
+          dirty="$(git status --porcelain)"
+          if [ -n "$dirty" ]; then
+            echo "[ci] ERROR: Clean rebuild produced untracked or modified files:"
+            echo "$dirty"
+            exit 1
+          fi
+          node tests/verify-all.mjs
+
+      - name: Run local Node fallback schema, skill, MCP, hook, and legal parity check
+        run: node scripts/validate-plugin-fallback.mjs
+
+      - name: Run official Antigravity CLI strict validation (when agy is available)
+        run: |
+          if command -v agy >/dev/null 2>&1; then
+            agy --version
+            agy plugin validate --strict plugin
+          else
+            echo "[ci] SKIP: Official 'agy plugin validate --strict plugin' skipped because 'agy' CLI is not preinstalled on this runner."
+          fi

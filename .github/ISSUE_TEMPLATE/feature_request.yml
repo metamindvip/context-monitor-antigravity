@@ -1,0 +1,19 @@
+name: Feature Request / Localization
+description: Suggest an enhancement or translation improvement for any of the 15 languages
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: Feature or Localization Improvement
+      description: Describe the feature, UX polish, or translation change you would like.
+    validations:
+      required: true
+  - type: textarea
+    id: motivation
+    attributes:
+      label: Why is this helpful?
+      description: Explain the workflow or user problem this solves.
+    validations:
+      required: false

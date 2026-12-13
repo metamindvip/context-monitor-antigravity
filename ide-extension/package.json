@@ -1,0 +1,67 @@
+{
+  "name": "antigravity-context-monitor",
+  "displayName": "Context Monitor — Meta Mind",
+  "description": "Live 15-language context window & token usage monitor for Google Antigravity IDE by David Pham (Meta Mind): always-on zero-token Status Bar + interactive Sidebar Panel sharing settings with Antigravity App.",
+  "version": "3.4.2",
+  "publisher": "context-monitor",
+  "author": {
+    "name": "David Pham (Meta Mind)",
+    "email": "contact@metamind.vip",
+    "url": "https://metamind.vip"
+  },
+  "homepage": "https://metamind.vip",
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Other",
+    "Visualization"
+  ],
+  "extensionKind": [
+    "ui"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": true
+    }
+  },
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "main": "./dist/extension.cjs",
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "context-monitor-sidebar",
+          "title": "Context Monitor",
+          "icon": "media/icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "context-monitor-sidebar": [
+        {
+          "type": "webview",
+          "id": "contextMonitor.panelView",
+          "name": "Context Monitor"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "contextMonitor.openPanel",
+        "title": "Context Monitor: Open Side Panel"
+      },
+      {
+        "command": "contextMonitor.refresh",
+        "title": "Context Monitor: Refresh Context Usage"
+      },
+      {
+        "command": "contextMonitor.copyCompact",
+        "title": "Context Monitor: Copy /compact & Continue"
+      }
+    ]
+  }
+}

@@ -1,0 +1,14 @@
+node_modules/
+.state/
+*.tmp
+*.log
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+.env
+.env.*
+.vscode/
+.idea/
+scratch/
+Report/

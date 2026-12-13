@@ -1,0 +1,32 @@
+{
+  "context-monitor-tracker": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "set _='& (\"bin/run-node.cmd\" hooks/track-context.mjs) & exit /b '; sh bin/run-node.sh hooks/track-context.mjs",
+        "timeout": 10
+      }
+    ],
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "set _='& (\"bin/run-node.cmd\" hooks/track-context.mjs) & exit /b '; sh bin/run-node.sh hooks/track-context.mjs",
+        "timeout": 10
+      }
+    ],
+    "PostInvocation": [
+      {
+        "type": "command",
+        "command": "set _='& (\"bin/run-node.cmd\" hooks/track-context.mjs) & exit /b '; sh bin/run-node.sh hooks/track-context.mjs",
+        "timeout": 10
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "set _='& (\"bin/run-node.cmd\" hooks/track-context.mjs) & exit /b '; sh bin/run-node.sh hooks/track-context.mjs",
+        "timeout": 10
+      }
+    ]
+  }
+}
