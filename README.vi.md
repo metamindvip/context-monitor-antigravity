@@ -186,13 +186,13 @@ Cách này chạy được ngay lập tức trên mọi thư mục đã `git clo
 
 **Cờ tùy chọn cho `install.mjs`:** `--dry-run`, `--skip-refresh`, `--skip-ide` (chỉ cài cho App/CLI), `--target <thư-mục>`, `--ide-ext-dir <thư-mục>`.
 
-### Cách 2 — Cài trực tiếp từ đường dẫn Git (Tùy chọn)
+### Cách 2 — Cài trực tiếp từ GitHub (tải tạm và cài tự động)
 
-Nếu bạn có địa chỉ HTTPS của kho GitHub, thay `OWNER` và `REPO` trong biến trước khi chạy:
+Tải kho chính thức vào thư mục tạm, chạy trình cài không cần `npm`, rồi tự động dọn sạch thư mục tạm:
 
 - **Windows (PowerShell):**
   ```powershell
-  $RepoUrl = "https://github.com/OWNER/REPO.git"
+  $RepoUrl = "https://github.com/metamindvip/context-monitor-antigravity.git"
   $tmp = Join-Path $env:TEMP ("ctxmon-install-" + [guid]::NewGuid().ToString("N").Substring(0, 8))
   $exitCode = 1
   try {
@@ -208,7 +208,7 @@ Nếu bạn có địa chỉ HTTPS của kho GitHub, thay `OWNER` và `REPO` tro
   ```
 - **macOS / Linux (Bash):**
   ```bash
-  REPO_URL="https://github.com/OWNER/REPO.git"
+  REPO_URL="https://github.com/metamindvip/context-monitor-antigravity.git"
   tmp="$(mktemp -d)"
   git clone --depth 1 "$REPO_URL" "$tmp" && node "$tmp/install.mjs"
   status=$?

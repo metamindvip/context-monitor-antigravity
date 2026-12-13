@@ -216,13 +216,13 @@ This procedure works immediately from any local Git clone or downloaded GitHub Z
 - `--target <path>`: Install into an empty or existing Context Monitor directory.
 - `--ide-ext-dir <path>`: Install the IDE extension into a specific extensions directory.
 
-### Option 2 — Install directly from a Git repository URL (optional)
+### Option 2 — Install directly from GitHub (one-shot clone and install)
 
-If you have the repository's HTTPS URL, set `OWNER` and `REPO` in the shell variable before running:
+Clone the official repository into a temporary folder, run the zero-`npm` installer, and clean up automatically:
 
 - **macOS / Linux (Bash):**
   ```bash
-  REPO_URL="https://github.com/OWNER/REPO.git"
+  REPO_URL="https://github.com/metamindvip/context-monitor-antigravity.git"
   tmp="$(mktemp -d)"
   git clone --depth 1 "$REPO_URL" "$tmp" && node "$tmp/install.mjs"
   status=$?
@@ -231,7 +231,7 @@ If you have the repository's HTTPS URL, set `OWNER` and `REPO` in the shell vari
   ```
 - **Windows (PowerShell):**
   ```powershell
-  $RepoUrl = "https://github.com/OWNER/REPO.git"
+  $RepoUrl = "https://github.com/metamindvip/context-monitor-antigravity.git"
   $tmp = Join-Path $env:TEMP ("ctxmon-install-" + [guid]::NewGuid().ToString("N").Substring(0, 8))
   $exitCode = 1
   try {
