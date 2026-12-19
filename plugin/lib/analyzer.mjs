@@ -1217,17 +1217,44 @@ export function markInlineBarShown(convId, markerKey) {
   return Boolean(res.ok);
 }
 
-export function markAutoOpenTriggered(convId, { reason = 'auto_open_turn1' } = {}) {
+export function markAutoOpenTriggered(
+  convId,
+  { reason = 'auto_open_turn1', userTurns = null, inputHash = null } = {},
+) {
   if (!isValidConvId(convId)) return false;
   const res = updateConvStateLocked(convId, (existing) => {
     const prev = existing || { conversationId: convId, updatedAtMs: Date.now() };
     const now = Date.now();
     const prevAttempts = Number(prev.autoOpenAttempts) || 0;
+    const normalizedReason = String(reason || 'auto_open_turn1');
     prev.autoOpenFirstTriggeredAt = prev.autoOpenFirstTriggeredAt || now;
     prev.autoOpenTriggeredAt = now;
     prev.autoOpenTriggeredAtIso = new Date(now).toISOString();
     prev.autoOpenAttempts = prevAttempts + 1;
-    prev.autoOpenReason = String(reason || 'auto_open_turn1');
+    prev.autoOpenReason = normalizedReason;
+    if (normalizedReason === 'auto_open_retry_in_turn') {
+      const prevInTurn = Number.isFinite(Number(prev.autoOpenInTurnRetries))
+        ? Number(prev.autoOpenInTurnRetries)
+        : Math.max(0, prevAttempts - 1);
+      prev.autoOpenInTurnRetries = prevInTurn + 1;
+    } else if (normalizedReason === 'auto_open_retry_user_turn') {
+      const prevUserTurn = Number.isFinite(Number(prev.autoOpenUserTurnRetries))
+        ? Number(prev.autoOpenUserTurnRetries)
+        : 0;
+      prev.autoOpenUserTurnRetries = prevUserTurn + 1;
+    } else if (normalizedReason === 'auto_open_turn1') {
+      prev.autoOpenInTurnRetries = 0;
+      prev.autoOpenUserTurnRetries = 0;
+    }
+    if (Number.isFinite(Number(userTurns)) && Number(userTurns) >= 0) {
+      const prevUt = Number.isFinite(Number(prev.autoOpenLastUserTurns))
+        ? Number(prev.autoOpenLastUserTurns)
+        : 0;
+      prev.autoOpenLastUserTurns = Math.max(prevUt, Math.floor(Number(userTurns)));
+    }
+    if (typeof inputHash === 'string' && /^[a-f0-9]{16}$/.test(inputHash)) {
+      prev.autoOpenLastInputHash = inputHash;
+    }
     return prev;
   });
   return Boolean(res.ok);

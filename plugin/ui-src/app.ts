@@ -490,7 +490,7 @@ function createVsCodeHostClient(api: VsCodeApi): HostClient {
 
 const app: HostClient = vscodeApi
   ? createVsCodeHostClient(vscodeApi)
-  : (new App({ name: 'Context Monitor', version: '3.5.0' }, {}) as unknown as HostClient);
+  : (new App({ name: 'Context Monitor', version: '3.5.1' }, {}) as unknown as HostClient);
 
 let latestData: ContextPayload | null = null;
 // Per-window isolation:

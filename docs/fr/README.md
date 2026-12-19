@@ -1,8 +1,8 @@
-# Context Monitor pour Google Antigravity (`v3.5.0`) — par Meta Mind
+# Context Monitor pour Google Antigravity (`v3.5.1`) — par Meta Mind
 
 [English](../../README.md) | [Tiếng Việt](../../README.vi.md) | [简体中文](../zh-CN/README.md) | [繁體中文](../zh-TW/README.md) | [日本語](../ja/README.md) | [한국어](../ko/README.md) | [Español](../es/README.md) | **Français** | [Deutsch](../de/README.md) | [Português](../pt/README.md) | [Italiano](../it/README.md) | [Polski](../pl/README.md) | [Bahasa Indonesia](../id/README.md) | [ไทย](../th/README.md) | [हिन्दी](../hi/README.md)
 
-[![Version](https://img.shields.io/badge/version-3.5.0-4f8ff7)](#documentation)
+[![Version](https://img.shields.io/badge/version-3.5.1-4f8ff7)](#documentation)
 [![Google Antigravity](https://img.shields.io/badge/Google%20Antigravity-Plugin%20%2B%20MCP%20App%20(SEP--1865)-34a853)](#comment-fonctionne-context-monitor)
 [![Langues](https://img.shields.io/badge/langues-15%20packs%20%2B%20Auto--Sync-9b72f2)](#système-multilingue-15-langues)
 [![Plateformes](https://img.shields.io/badge/plateformes-Windows%20%C2%B7%20macOS%20%C2%B7%20Linux-52525b)](#installation-et-désinstallation)

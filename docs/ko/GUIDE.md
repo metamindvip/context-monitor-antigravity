@@ -1,4 +1,4 @@
-# Context Monitor 상세 가이드·작동 원리 및 문제 해결 (`v3.5.0`)
+# Context Monitor 상세 가이드·작동 원리 및 문제 해결 (`v3.5.1`)
 
 [← 개요 및 빠른 시작](./README.md) | [English Technical Guide](../HOW_IT_WORKS.md) | [Tiếng Việt](../vi/HUONG_DAN_CHI_TIET.md)
 

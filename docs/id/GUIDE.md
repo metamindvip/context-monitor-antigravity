@@ -1,4 +1,4 @@
-# Panduan Lengkap, Cara Kerja & Pemecahan Masalah — Context Monitor (`v3.5.0`)
+# Panduan Lengkap, Cara Kerja & Pemecahan Masalah — Context Monitor (`v3.5.1`)
 
 [← Ringkasan & Mulai Cepat (Bahasa Indonesia)](./README.md) | [English Technical Guide](../HOW_IT_WORKS.md) | [Tiếng Việt](../vi/HUONG_DAN_CHI_TIET.md)
 

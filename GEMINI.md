@@ -1,4 +1,4 @@
-# Context Monitor Widget — Antigravity (`v3.5.0`) — Meta Mind
+# Context Monitor Widget — Antigravity (`v3.5.1`) — Meta Mind
 
 This repository is the **clean, isolated development workspace** for the **Context Monitor** global plugin for **Google Antigravity** (Windows, macOS, and Linux).
 
@@ -62,7 +62,7 @@ When opening a new chat in this workspace, read this file first — it gives you
 - **Full Technical Architecture & Diagrams:** [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 - **Exact Data Contracts & Schemas:** [docs/DATA_CONTRACTS.md](docs/DATA_CONTRACTS.md)
 - **Platform Boundaries & Solved Anti-Patterns (READ BEFORE DESIGNING NEW FEATURES!):** [docs/PLATFORM_BOUNDARIES.md](docs/PLATFORM_BOUNDARIES.md)
-- **Version History (`v1.0.0` → `v3.5.0`):** [docs/CHANGELOG.md](docs/CHANGELOG.md)
+- **Version History (`v1.0.0` → `v3.5.1`):** [docs/CHANGELOG.md](docs/CHANGELOG.md)
 - **Troubleshooting & Marketplace Readiness:** [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md), [docs/MARKETPLACE_READINESS.md](docs/MARKETPLACE_READINESS.md)
 - **Workspace Rules (auto-loaded):** [.agents/rules/context-monitor-dev-rules.md](.agents/rules/context-monitor-dev-rules.md)
 - **Project Skills:**

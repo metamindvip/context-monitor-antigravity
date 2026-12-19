@@ -1,4 +1,4 @@
-# Ausführlicher Leitfaden, Funktionsweise und Fehlerbehebung — Context Monitor (`v3.5.0`)
+# Ausführlicher Leitfaden, Funktionsweise und Fehlerbehebung — Context Monitor (`v3.5.1`)
 
 [← Überblick und Schnellstart](./README.md) | [English Technical Guide](../HOW_IT_WORKS.md) | [Tiếng Việt](../vi/HUONG_DAN_CHI_TIET.md)
 

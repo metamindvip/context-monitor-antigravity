@@ -1,4 +1,4 @@
-# Context Monitor — Meta Mind (`v3.5.0`)
+# Context Monitor — Meta Mind (`v3.5.1`)
 
 **Author:** David Pham — **Meta Mind** (<https://metamind.vip> · <contact@metamind.vip>)  
 **License:** [PolyForm Noncommercial License 1.0.0](LICENSE) — see [Copyright and attribution notice](NOTICE), [Trademark guidelines](TRADEMARK.md), and [Third-party open-source notices](THIRD_PARTY_NOTICES.md) bundled in this directory (free for personal, educational, research, and other noncommercial use, modification, and redistribution under the license terms; commercial use requires written permission).

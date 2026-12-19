@@ -1,4 +1,4 @@
-# How Context Monitor works — technical and multilingual guide (`v3.5.0`)
+# How Context Monitor works — technical and multilingual guide (`v3.5.1`)
 
 **English** | [Tiếng Việt](vi/HUONG_DAN_CHI_TIET.md)
 

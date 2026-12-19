@@ -499,6 +499,10 @@ await checkAsync('6. MCP stdio server: initialize, tools/list, resources/read, s
     assert.notEqual(silentOpen.result?.isError, true, 'Silent open_context_monitor must succeed');
     const silentText = silentOpen.result?.content?.[0]?.text || '';
     assert.ok(silentText.length > 0 && silentText.length < 160, `Silent text should be minimal, got len=${silentText.length}`);
+    assert.ok(
+      silentText.includes('open requested') && !silentText.includes('opened silently'),
+      'Silent open_context_monitor must not falsely claim panel already mounted before UI handshake',
+    );
     assert.equal(silentOpen.result?.structuredContent?.ok, true);
     assert.equal(silentOpen.result?.structuredContent?.minimal, true, 'open_context_monitor must return minimal model-safe payload');
     assert.equal(silentOpen.result?.structuredContent?.title, undefined, 'Model payload must omit title');
@@ -893,8 +897,8 @@ check('7. Auto-open hook: Turn-1 one-shot, skips /context, old chats, child agen
     'Must respect 30s backoff before mid-run auto-open retry',
   );
 
-  // Simulate 35s elapsed while window was minimized & restored mid-run -> MUST retry at invNum=1
-  stMin1.autoOpenTriggeredAt = Date.now() - 35_000;
+  // Simulate 15s elapsed while background/auto-rotated/minimized -> MUST retry at invNum=1 with explicit RETRY override wording
+  stMin1.autoOpenTriggeredAt = Date.now() - 15_000;
   writeFileSync(minConvFile, JSON.stringify(stMin1), 'utf8');
   const outMinRetryInTurn = runHook({
     hookEventName: 'PreInvocation',
@@ -905,17 +909,69 @@ check('7. Auto-open hook: Turn-1 one-shot, skips /context, old chats, child agen
     transcriptPath: minFreshTr,
     lastUserInput: 'Start long background task then minimize',
   });
+  const retryInTurnMsg = outMinRetryInTurn.injectSteps?.[0]?.systemMessage?.systemMessage || '';
   assert.ok(
-    (outMinRetryInTurn.injectSteps?.[0]?.systemMessage?.systemMessage || '').includes('open_context_monitor'),
-    'Unconnected minimized chat MUST retry open_context_monitor after 30s backoff during run',
+    retryInTurnMsg.includes('open_context_monitor') &&
+      retryInTurnMsg.includes('[Context Monitor Auto-Open RETRY #2]') &&
+      retryInTurnMsg.includes('AGAIN NOW') &&
+      !retryInTurnMsg.includes('VERY FIRST tool call batch'),
+    'Unconnected chat retry MUST use distinct RETRY #2 override wording (never stale Turn-1 wording)',
+  );
+  assert.equal(
+    outMinRetryInTurn.injectSteps?.[0]?.systemMessage?.metadata,
+    undefined,
+    'Auto-open retry systemMessage MUST omit metadata (Boundary F)',
   );
   const stMin2 = JSON.parse(readFileSync(minConvFile, 'utf8'));
   assert.equal(stMin2.autoOpenAttempts, 2);
+  assert.equal(stMin2.autoOpenInTurnRetries, 1);
+  assert.equal(stMin2.autoOpenUserTurnRetries, 0);
   assert.equal(stMin2.autoOpenReason, 'auto_open_retry_in_turn');
 
-  // Simulate user restoring window and sending Turn 2 (invNum=0) 10s later with panel still unconnected -> MUST retry
+  // Background task wakeup fires invNum=0 with IDENTICAL lastUserInput & unchanged userTurns:
+  // MUST NOT be misclassified as auto_open_retry_user_turn and MUST respect 25s in-turn backoff #2!
   stMin2.autoOpenTriggeredAt = Date.now() - 10_000;
   writeFileSync(minConvFile, JSON.stringify(stMin2), 'utf8');
+  const outBgWakeupTooSoon = runHook({
+    hookEventName: 'PreInvocation',
+    conversationId: minConvId,
+    invocationNum: 0,
+    initialNumSteps: 7,
+    workspacePaths: ['C:\\Projects\\DemoApp'],
+    transcriptPath: minFreshTr,
+    lastUserInput: 'Start long background task then minimize',
+  });
+  assert.ok(
+    !(outBgWakeupTooSoon.injectSteps?.[0]?.systemMessage?.systemMessage || '').includes('open_context_monitor'),
+    'Background task wakeup (invNum=0, same userTurns & input) MUST NOT trigger 8s user-turn retry',
+  );
+
+  // After 26s elapsed, background task wakeup routes cleanly to auto_open_retry_in_turn (preserving user-turn budget!)
+  stMin2.autoOpenTriggeredAt = Date.now() - 26_000;
+  writeFileSync(minConvFile, JSON.stringify(stMin2), 'utf8');
+  const outBgWakeupBackoff = runHook({
+    hookEventName: 'PreInvocation',
+    conversationId: minConvId,
+    invocationNum: 0,
+    initialNumSteps: 7,
+    workspacePaths: ['C:\\Projects\\DemoApp'],
+    transcriptPath: minFreshTr,
+    lastUserInput: 'Start long background task then minimize',
+  });
+  assert.ok(
+    (outBgWakeupBackoff.injectSteps?.[0]?.systemMessage?.systemMessage || '').includes('[Context Monitor Auto-Open RETRY #3]'),
+    'Background task wakeup after in-turn backoff MUST emit RETRY #3',
+  );
+  const stMinBg = JSON.parse(readFileSync(minConvFile, 'utf8'));
+  assert.equal(stMinBg.autoOpenReason, 'auto_open_retry_in_turn', 'Background wakeup MUST stay auto_open_retry_in_turn');
+  assert.equal(stMinBg.autoOpenInTurnRetries, 2);
+  assert.equal(stMinBg.autoOpenUserTurnRetries, 0, 'Background wakeup MUST NOT burn user-turn retry budget');
+
+  // Even if ALL 7 in-turn retries are exhausted while running in background (Auto-Rotate scenario),
+  // a genuine new user turn (Turn 2) MUST STILL trigger auto_open_retry_user_turn!
+  stMinBg.autoOpenInTurnRetries = 7;
+  stMinBg.autoOpenTriggeredAt = Date.now() - 10_000;
+  writeFileSync(minConvFile, JSON.stringify(stMinBg), 'utf8');
   const outMinRetryUserTurn = runHook({
     hookEventName: 'PreInvocation',
     conversationId: minConvId,
@@ -925,13 +981,17 @@ check('7. Auto-open hook: Turn-1 one-shot, skips /context, old chats, child agen
     transcriptPath: minFreshTr,
     lastUserInput: 'Tiep tuc sau khi mo lai cua so',
   });
+  const retryUserTurnMsg = outMinRetryUserTurn.injectSteps?.[0]?.systemMessage?.systemMessage || '';
   assert.ok(
-    (outMinRetryUserTurn.injectSteps?.[0]?.systemMessage?.systemMessage || '').includes('open_context_monitor'),
-    'Unconnected chat MUST retry open_context_monitor when user sends follow-up turn',
+    retryUserTurnMsg.includes('open_context_monitor') &&
+      retryUserTurnMsg.includes('[Context Monitor Auto-Open RETRY #4]'),
+    'Unconnected Auto-Rotate chat MUST still retry on genuine user follow-up turn even after all 7 in-turn retries exhausted',
   );
   const stMin3 = JSON.parse(readFileSync(minConvFile, 'utf8'));
-  assert.equal(stMin3.autoOpenAttempts, 3);
+  assert.equal(stMin3.autoOpenAttempts, 4);
+  assert.equal(stMin3.autoOpenUserTurnRetries, 1);
   assert.equal(stMin3.autoOpenReason, 'auto_open_retry_user_turn');
+  assert.equal(stMin3.lastUserInput, undefined, 'Conv state MUST NEVER store raw lastUserInput');
 
   // Once panelConnectedAt is set (Side Panel mounted once — even if user later closes ×), retries MUST stop forever
   stMin3.panelConnectedAt = Date.now() - 120_000;
@@ -4586,9 +4646,9 @@ await checkAsync('25. [GH-01/GH-03/GH-07 R3] Legacy .state/ preservation + reins
       const init = await client.rpc(1, 'initialize', {
         protocolVersion: '2024-11-05',
         capabilities: { extensions: { 'io.modelcontextprotocol/ui': { mimeTypes: ['text/html;profile=mcp-app'] } } },
-        clientInfo: { name: 'r3-verifier', version: '3.5.0' },
+        clientInfo: { name: 'r3-verifier', version: '3.5.1' },
       });
-      assert.equal(init?.result?.serverInfo?.version, '3.5.0');
+      assert.equal(init?.result?.serverInfo?.version, '3.5.1');
       const tools = await client.rpc(2, 'tools/list');
       assert.equal(tools?.result?.tools?.length, 5);
       const resRead = await client.rpc(3, 'resources/read', { uri: 'ui://context-monitor/panel.html' });
@@ -4946,7 +5006,7 @@ await checkAsync('25. [GH-01/GH-03/GH-07 R3] Legacy .state/ preservation + reins
       rootFiles: ['plugin.json', 'package.json', 'hooks.json', 'mcp_config.json'],
       runtimeDirs: ['lib', 'hooks', 'skills'],
       serverFiles: ['mcp-server.bundle.mjs', 'ui.html'],
-      version: '3.5.0',
+      version: '3.5.1',
       includeUninstall: true,
     });
     assert.equal(stg.ok, true, `createStagedPluginDir failed: ${stg.error}`);

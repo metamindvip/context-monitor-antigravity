@@ -1,5 +1,6 @@
 // Required Notice: Copyright (c) 2026 David Pham — Meta Mind (https://metamind.vip | contact@metamind.vip)
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import {
   analyzeConversation,
@@ -117,17 +118,31 @@ function detectHostSurfaceFromPayload(payload, transcriptPath = '') {
   return 'app';
 }
 
-function buildAutoOpenStep(convId) {
-  // Never leak local workspacePath into model-directed systemMessage — MCP resolves it locally from .state/conv/<id>.json
+function hashUserInputForConv(convId, text) {
+  const trimmed = String(text || '').trim();
+  if (!convId || !trimmed) return '';
+  return createHash('sha256').update(`${convId}\0${trimmed}`).digest('hex').slice(0, 16);
+}
+
+function buildAutoOpenStep(convId, { isRetry = false, attempt = 1 } = {}) {
+  // Never leak local workspacePath into model-directed systemMessage — MCP resolves it locally from conv/<id>.json
   const argsObj = {
     conversationId: convId,
     silent: true,
   };
-  const modelInstruction =
-    `[Context Monitor Auto-Open] User preference "Auto-Open on New Chat" is ON. ` +
-    `IMMEDIATELY in your VERY FIRST tool call batch (in parallel with any other tools, or before replying), call \`call_mcp_tool\` ONCE with exact arguments:\n` +
-    `ServerName: "context-monitor_cm", ToolName: "open_context_monitor", Arguments: ${JSON.stringify(argsObj)}\n` +
-    `Rules: Do NOT read any schema file first (the arguments above are exact and complete). Do NOT mention, summarize, or comment on Context Monitor in your reply unless the user asked about context/tokens; answer the user's request directly.`;
+  const retryNum = Math.max(2, Number(attempt) || 2);
+  const modelInstruction = isRetry
+    ? `[Context Monitor Auto-Open RETRY #${retryNum}] IMPORTANT: The Context Monitor Side Panel STILL HAS NOT MOUNTED in the UI ` +
+      `(the earlier call ran while this chat was in the background, auto-rotated, or minimized, so Antigravity skipped opening the side pane). ` +
+      `Even though you already called \`open_context_monitor\` earlier in this conversation, you MUST call \`call_mcp_tool\` AGAIN NOW ` +
+      `in THIS tool call batch (in parallel with your next tool calls, or before replying) with exact arguments:\n` +
+      `ServerName: "context-monitor_cm", ToolName: "open_context_monitor", Arguments: ${JSON.stringify(argsObj)}\n` +
+      `Rules: Do NOT skip this retry because of an earlier call. Do NOT read any schema file first (the arguments above are exact and complete). ` +
+      `Do NOT mention, summarize, or comment on Context Monitor in your reply unless the user asked about context/tokens; answer the user's request directly.`
+    : `[Context Monitor Auto-Open] User preference "Auto-Open on New Chat" is ON. ` +
+      `IMMEDIATELY in your VERY FIRST tool call batch (in parallel with any other tools, or before replying), call \`call_mcp_tool\` ONCE with exact arguments:\n` +
+      `ServerName: "context-monitor_cm", ToolName: "open_context_monitor", Arguments: ${JSON.stringify(argsObj)}\n` +
+      `Rules: Do NOT read any schema file first (the arguments above are exact and complete). Do NOT mention, summarize, or comment on Context Monitor in your reply unless the user asked about context/tokens; answer the user's request directly.`;
 
   // IMPORTANT: Omit `metadata` here — Antigravity's Go hook runner drops the entire injectSteps array
   // when systemMessage includes a non-empty string metadata map (ScrubInternalFields reflection bug).
@@ -289,20 +304,25 @@ async function main() {
   const customLimit = prefs.targetLimit;
   const thresholdExceeded = Boolean(analysis.hasData && customLimit && analysis.guard?.thresholdExceeded);
 
-  // ---------- Auto-Open Side Panel on Turn 1 + Minimize/Hidden-Window Recovery ----------
+  // ---------- Auto-Open Side Panel on Turn 1 + Background/Auto-Rotate/Minimized Recovery ----------
   // 1) Fires on Turn 1 of brand-new interactive root chats on Antigravity App.
-  // 2) If Antigravity skipped auto-opening aux_pane because the window was minimized/hidden
-  //    when Turn 1 ran, ui.html never connects (`panelConnectedAt` remains unset).
-  //    Retry cleanly on the next user prompt (after 8s cooldown) or with exponential backoff
-  //    during long autonomous runs (30s -> 60s -> 120s -> 240s -> 480s).
+  // 2) If Antigravity skipped auto-opening aux_pane because the chat started in the background
+  //    (e.g. Auto-Rotate / Conversations API) or the window was minimized/unfocused when Turn 1 ran,
+  //    ui.html never mounts (`panelConnectedAt` remains unset).
+  //    Retry with an explicit RETRY instruction (so the model never skips it due to its Turn-1 call):
+  //    - In-turn / background-wakeup progressive backoff: 12s -> 25s -> 45s -> 90s -> 180s -> 360s -> 600s (7 retries, ~22 min span)
+  //    - Independent real new-user-turn retries (up to 4): never burned by background-task `invNum === 0` wakeups!
   //    Once the Side Panel mounts ONCE (`panelConnectedAt` set), retries stop permanently
   //    so manually closing (`×`) the tab is always respected.
-  const MAX_AUTO_OPEN_IN_TURN_ATTEMPTS = 6;
-  const MAX_AUTO_OPEN_USER_TURN_ATTEMPTS = 8;
+  const MAX_AUTO_OPEN_IN_TURN_RETRIES = 7;
+  const MAX_AUTO_OPEN_USER_TURN_RETRIES = 4;
   const RETRY_USER_TURN_COOLDOWN_MS = 8_000;
-  const RETRY_IN_TURN_BACKOFF_MS = [30_000, 60_000, 120_000, 240_000, 480_000];
+  const RETRY_IN_TURN_BACKOFF_MS = [12_000, 25_000, 45_000, 90_000, 180_000, 360_000, 600_000];
 
   if (eventName === 'PreInvocation' && convId && isVerifiedParent && supportsAuxPaneAutoOpen) {
+    const inputHash = hashUserInputForConv(convId, trimmedInput);
+    const curUserTurns = Math.max(1, Number(analysis.exact?.userTurns) || 1);
+
     if (invNum === 0 && !convState?.autoOpenTriggeredAt) {
       const initialNumSteps = Number(payload.initialNumSteps);
       const isFreshSession =
@@ -312,12 +332,20 @@ async function main() {
 
       if (trimmedInput.length > 0 && isFreshSession) {
         if (isExplicitContextCommand(trimmedInput)) {
-          markAutoOpenTriggered(convId, { reason: 'explicit_slash_context' });
+          markAutoOpenTriggered(convId, {
+            reason: 'explicit_slash_context',
+            userTurns: curUserTurns,
+            inputHash: inputHash || null,
+          });
         } else if (prefs.autoOpenOnNewChat) {
-          markAutoOpenTriggered(convId, { reason: 'auto_open_turn1' });
+          markAutoOpenTriggered(convId, {
+            reason: 'auto_open_turn1',
+            userTurns: curUserTurns,
+            inputHash: inputHash || null,
+          });
           process.stdout.write(
             `${JSON.stringify({
-              injectSteps: [buildAutoOpenStep(convId)],
+              injectSteps: [buildAutoOpenStep(convId, { isRetry: false, attempt: 1 })],
             })}\n`,
           );
           return;
@@ -333,32 +361,58 @@ async function main() {
       !thresholdExceeded
     ) {
       const attempts = Number(convState.autoOpenAttempts);
+      const inTurnRetries = Number.isFinite(Number(convState.autoOpenInTurnRetries))
+        ? Number(convState.autoOpenInTurnRetries)
+        : Math.max(0, attempts - 1);
+      const userTurnRetries = Number.isFinite(Number(convState.autoOpenUserTurnRetries))
+        ? Number(convState.autoOpenUserTurnRetries)
+        : 0;
+      const lastUserTurns = Number.isFinite(Number(convState.autoOpenLastUserTurns))
+        ? Number(convState.autoOpenLastUserTurns)
+        : 1;
+      const lastInputHash =
+        typeof convState.autoOpenLastInputHash === 'string' ? convState.autoOpenLastInputHash : '';
       const elapsedMs = Date.now() - Number(convState.autoOpenTriggeredAt || 0);
+
+      // Distinguish genuine new user prompts from background-task wakeups (which also fire invNum === 0
+      // with stale lastUserInput and unchanged userTurns).
+      const isRealNewUserTurn =
+        invNum === 0 &&
+        (curUserTurns > lastUserTurns ||
+          (trimmedInput.length > 0 && Boolean(inputHash && lastInputHash) && inputHash !== lastInputHash));
+
       let retryReason = '';
+      let nextRecordedUserTurns = curUserTurns;
 
       if (
-        invNum === 0 &&
-        trimmedInput.length > 0 &&
-        attempts < MAX_AUTO_OPEN_USER_TURN_ATTEMPTS &&
+        isRealNewUserTurn &&
+        userTurnRetries < MAX_AUTO_OPEN_USER_TURN_RETRIES &&
         elapsedMs >= RETRY_USER_TURN_COOLDOWN_MS
       ) {
         retryReason = 'auto_open_retry_user_turn';
+        nextRecordedUserTurns = Math.max(curUserTurns, lastUserTurns + 1);
       } else if (
         Number.isFinite(invNum) &&
-        invNum >= 1 &&
-        attempts < MAX_AUTO_OPEN_IN_TURN_ATTEMPTS
+        invNum >= 0 &&
+        !isRealNewUserTurn &&
+        inTurnRetries < MAX_AUTO_OPEN_IN_TURN_RETRIES
       ) {
-        const backoffIdx = Math.min(attempts - 1, RETRY_IN_TURN_BACKOFF_MS.length - 1);
+        const backoffIdx = Math.min(inTurnRetries, RETRY_IN_TURN_BACKOFF_MS.length - 1);
         if (elapsedMs >= RETRY_IN_TURN_BACKOFF_MS[backoffIdx]) {
           retryReason = 'auto_open_retry_in_turn';
         }
       }
 
       if (retryReason) {
-        markAutoOpenTriggered(convId, { reason: retryReason });
+        const nextAttempt = attempts + 1;
+        markAutoOpenTriggered(convId, {
+          reason: retryReason,
+          userTurns: nextRecordedUserTurns,
+          inputHash: inputHash || null,
+        });
         process.stdout.write(
           `${JSON.stringify({
-            injectSteps: [buildAutoOpenStep(convId)],
+            injectSteps: [buildAutoOpenStep(convId, { isRetry: true, attempt: nextAttempt })],
           })}\n`,
         );
         return;

@@ -1,4 +1,4 @@
-# Context Monitor 详细使用指南、工作原理与故障排查（`v3.5.0`）
+# Context Monitor 详细使用指南、工作原理与故障排查（`v3.5.1`）
 
 [← 概览与快速开始](./README.md) | [English Technical Guide](../HOW_IT_WORKS.md) | [Tiếng Việt](../vi/HUONG_DAN_CHI_TIET.md)
 

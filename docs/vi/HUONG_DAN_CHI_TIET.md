@@ -1,4 +1,4 @@
-# Hướng dẫn chi tiết, cơ chế hoạt động và xử lý lỗi — Context Monitor (`v3.5.0`)
+# Hướng dẫn chi tiết, cơ chế hoạt động và xử lý lỗi — Context Monitor (`v3.5.1`)
 
 [← Giới thiệu và cài đặt nhanh (Tiếng Việt)](../../README.vi.md) | [English (Technical and multilingual guide)](../HOW_IT_WORKS.md) | **Tiếng Việt**
 

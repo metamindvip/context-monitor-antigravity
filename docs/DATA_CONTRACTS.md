@@ -1,4 +1,4 @@
-# Data contracts and schemas — Context Monitor (`v3.5.0`)
+# Data contracts and schemas — Context Monitor (`v3.5.1`)
 
 Authoritative specification of all internal payloads, MCP interfaces, hook protocols, and persistent state files.
 
@@ -227,7 +227,7 @@ analyzeConversation({
 
 ## 2. MCP server interface (`plugin/server/mcp-server.mjs` → bundled `mcp-server.bundle.mjs`)
 
-- **Server identity:** `name: 'context-monitor'`, `version: '3.5.0'`, MCP server key `'cm'` (namespaced server: `context-monitor_cm`, tool prefix `mcp_context-monitor_cm_` = 23 chars, passes `agy plugin validate --strict`), transport: `StdioServerTransport`.
+- **Server identity:** `name: 'context-monitor'`, `version: '3.5.1'`, MCP server key `'cm'` (namespaced server: `context-monitor_cm`, tool prefix `mcp_context-monitor_cm_` = 23 chars, passes `agy plugin validate --strict`), transport: `StdioServerTransport`.
 - **UI Resource:** `ui://context-monitor/panel.html` (`RESOURCE_MIME_TYPE`, `_meta.ui: { prefersBorder: false, csp: { connectDomains: [], resourceDomains: [], frameDomains: [], baseUriDomains: [] } }`), reads `plugin/server/ui.html` (or `process.env.CONTEXT_MONITOR_UI_HTML`). On read failure returns a fixed static HTML error page (no `err.message` interpolation).
 - **SEP-1865 Capability Gating:** Inspects `getUiCapability(server.server.getClientCapabilities())`. Text-only clients (e.g. Antigravity CLI) see ONLY read-only `open_context_monitor` in `tools/list`, and calls to `app_get_context_state`, `app_update_prefs`, or `app_reset_guard` are rejected with `isError: true`.
 
@@ -251,7 +251,7 @@ All 4 handlers are wrapped in `try/catch` and return structured MCP error respon
 - **Post-Checkpoint Safety:** After an explicit `CHECKPOINT` event with no positive planner measurement in the new cycle yet, `guard.thresholdExceeded` stays `false` until the first positive planner of the new cycle arrives.
 - **Stdout:** Always valid JSON terminated by `\n`:
   - `{}` — no-op (always returned for `SessionStart`, `Stop`, child subagent/swarm conversations, or ambiguous/empty payloads).
-  - `{ injectSteps: [{ systemMessage: { systemMessage: '[Context Monitor Auto-Open] ...' } }] }` — triggers `context-monitor_cm` / `open_context_monitor({ conversationId, silent: true })` with NO `workspacePath` and NO `metadata`.
+  - `{ injectSteps: [{ systemMessage: { systemMessage: '[Context Monitor Auto-Open] ...' } }] }` (Turn 1) or `[Context Monitor Auto-Open RETRY #N] ...` (unmounted recovery) — triggers `context-monitor_cm` / `open_context_monitor({ conversationId, silent: true })` with NO `workspacePath` and NO `metadata`.
   - `{ injectSteps: [{ systemMessage: { systemMessage: '', metadata: { user_markdown } } }] }` — zero-token inline status bar (`PostInvocation` / `PreInvocation`).
   - `{ injectSteps: [{ systemMessage: { systemMessage: '...' } }] }` — soft guidance in `auto_compact` mode (never terminates; omits `metadata`).
   - `{ injectSteps: [{ errorMessage: { userMessage } }], terminationBehavior: 'terminate' }` — one-shot pause in `pause_at_limit` mode (ONLY when verified parent, `invocationNum >= 1`, `!awaitingPostCheckpoint`, strictly once per explicit checkpoint cycle).

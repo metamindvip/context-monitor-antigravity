@@ -5,6 +5,12 @@ All notable changes to **Context Monitor** by **David Pham (Meta Mind)** are doc
 
 ---
 
+## `v3.5.1` (2026-12-19) — Reliable Auto-Open Recovery for Auto-Rotated, Background & Minimized Sessions
+Fixed a root-cause reliability failure where Antigravity sessions spawned automatically in the background (e.g., Auto-Rotate / Conversations API) or minimized during Turn 1 failed to recover their Context Monitor Side Panel once focused:
+- **Explicit Retry Prompt Override (`hooks/track-context.mjs`):** Replaced the duplicate Turn-1 instruction on auto-open retries with a distinct `[Context Monitor Auto-Open RETRY #N]` directive explaining that the Side Panel has not mounted yet and must be called again in the current tool batch even though Turn 1 ran earlier (fixing 0% model compliance on retries caused by contradictory `"VERY FIRST tool call batch ... ONCE"` wording).
+- **Non-Contradictory Silent Open Response (`server/mcp-server.mjs`):** Updated `open_context_monitor({ silent: true })` text acknowledgement to state accurately that panel opening was requested silently and to honor later retry hooks if the tab was unfocused when Turn 1 ran.
+- **Background-Task Wakeup Separation & Faster Auto-Rotate Recovery (`hooks/track-context.mjs`, `lib/analyzer.mjs`):** Tracked per-conversation `autoOpenInTurnRetries`, `autoOpenUserTurnRetries`, `autoOpenLastUserTurns`, and salted non-reversible `autoOpenLastInputHash` so background-task wakeups (`invNum === 0` with unchanged `userTurns` and input) route through progressive in-turn backoff (`12s → 25s → 45s → 90s → 180s → 360s → 600s`, 7 retries over ~22 min) instead of burning the independent real user-turn retry budget (4 retries). Stops permanently the moment `aux_pane` mounts once (`panelConnectedAt`), preserving manual close (`×`).
+
 ## `v3.5.0` (2026-12-19) — Antigravity `v2.42.0` & `Gemini Helium` Compatibility Upgrade
 Full alignment with Google Antigravity App `v2.39.0`–`v2.42.0`, `Gemini Helium` (Dec 18, 2026), Antigravity CLI `v1.5.30`, and Agent Plugins `1.1.0`:
 - **`Gemini Helium` Calibrated `512K` Ceiling & `-tiered` Model Normalization:** Fixed `getModelMeta()` so `gemini-helium` / `gemini-helium-{low,medium,high,xhigh}` and human-formatted `"Gemini Helium (...)"` resolve accurately to their official **512K** context window (preventing false 1M / half-percentage gauges), shortened Orchestrator pills to `Helium`, and normalized Antigravity's internal `-tiered` routing suffix (e.g., `gemini-4-hydrogen-tiered-high` → `Gemini 4 Hydrogen (High)`) so 5h/7d "By Model" charts stay unified.

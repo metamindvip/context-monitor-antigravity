@@ -1,4 +1,4 @@
-# คู่มือฉบับละเอียด หลักการทำงาน และวิธีแก้ปัญหา — Context Monitor (`v3.5.0`)
+# คู่มือฉบับละเอียด หลักการทำงาน และวิธีแก้ปัญหา — Context Monitor (`v3.5.1`)
 
 [← ภาพรวมและเริ่มต้นใช้งาน (ไทย)](./README.md) | [English Technical Guide](../HOW_IT_WORKS.md) | [Tiếng Việt](../vi/HUONG_DAN_CHI_TIET.md)
 

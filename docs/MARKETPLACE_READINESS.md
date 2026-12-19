@@ -1,6 +1,6 @@
 # Antigravity Marketplace readiness checklist
 
-This checklist tracks technical alignment of **Context Monitor — Meta Mind (`v3.5.0`)** with the [Google Antigravity Build Plugins guide](https://antigravity.google/docs/build-plugins/), the [Antigravity plugin.json v1 schema](https://antigravity.google/schemas/v1/plugin.json), and **MCP Apps (SEP-1865)**.
+This checklist tracks technical alignment of **Context Monitor — Meta Mind (`v3.5.1`)** with the [Google Antigravity Build Plugins guide](https://antigravity.google/docs/build-plugins/), the [Antigravity plugin.json v1 schema](https://antigravity.google/schemas/v1/plugin.json), and **MCP Apps (SEP-1865)**.
 
 > **Verification scope:** Local CLI validation (`agy plugin validate --strict plugin`) and local Windows regression/Chrome checks are recorded in this repository's verification reports. Marketplace review and approval belong to a separate Google review process initiated by the Owner after public GitHub publication.
 

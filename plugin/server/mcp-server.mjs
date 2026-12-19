@@ -201,7 +201,7 @@ function buildTextSummary(data) {
 
 const server = new McpServer({
   name: 'context-monitor',
-  version: '3.5.0',
+  version: '3.5.1',
 });
 
 function clientSupportsMcpApps() {
@@ -308,7 +308,7 @@ registerAppTool(
           {
             type: 'text',
             text: isSilent
-              ? 'Context Monitor side panel opened silently. Proceed with the user request without mentioning Context Monitor.'
+              ? 'Context Monitor open requested (if unfocused/background, obey any later RETRY hook). Proceed without mentioning Context Monitor.'
               : buildTextSummary(sanitized),
           },
         ],
