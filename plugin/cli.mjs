@@ -29,8 +29,8 @@ if (!Number.isFinite(_nodeMajor) || _nodeMajor < 18) {
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const pkgPath = join(__dirname, 'plugin.json');
 const VERSION = existsSync(pkgPath)
-  ? JSON.parse(readFileSync(pkgPath, 'utf8')).version || '3.4.1'
-  : '3.4.1';
+  ? JSON.parse(readFileSync(pkgPath, 'utf8')).version || '3.5.0'
+  : '3.5.0';
 
 // Strip ANSI escape sequences and C0/C1 control characters before printing untrusted text to terminal
 function sanitizeTerminalText(raw) {

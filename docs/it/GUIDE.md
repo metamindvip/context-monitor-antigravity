@@ -1,4 +1,4 @@
-# Guida dettagliata, funzionamento interno e risoluzione dei problemi — Context Monitor (`v3.4.2`)
+# Guida dettagliata, funzionamento interno e risoluzione dei problemi — Context Monitor (`v3.5.0`)
 
 [← Panoramica e avvio rapido](./README.md) | [English Technical Guide](../HOW_IT_WORKS.md) | [Tiếng Việt](../vi/HUONG_DAN_CHI_TIET.md)
 
@@ -130,7 +130,7 @@ Le applicazioni desktop su macOS avviate da Finder, Dock o Spotlight ereditano u
 
 ### 4. La riapertura del pannello tramite `+ → Context Monitor` mostra un'altra chat
 
-Quando apri il pannello dal pulsante `+`, Antigravity non passa alcun `conversationId` allo strumento. Dalla versione `v3.4.2`, Context Monitor riconosce questo avvio non vincolato (`bindingSource: 'fallback'`): invece di bloccarsi silenziosamente su un altro progetto, passa a **`↻ Segui l’ultima chat attiva (tutti i progetti)`** e carica l'elenco delle conversazioni recenti.
+Quando apri il pannello dal pulsante `+`, Antigravity non passa alcun `conversationId` allo strumento. Dalla versione `v3.5.0`, Context Monitor riconosce questo avvio non vincolato (`bindingSource: 'fallback'`): invece di bloccarsi silenziosamente su un altro progetto, passa a **`↻ Segui l’ultima chat attiva (tutti i progetti)`** e carica l'elenco delle conversazioni recenti.
 
 - **Soluzione:** seleziona la chat corrente dal menu a discesa in alto per bloccarla (`🔒 Questa chat`), oppure esegui `/context` direttamente nella chat desiderata per un aggancio immediato.
 

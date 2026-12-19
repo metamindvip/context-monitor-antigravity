@@ -1,8 +1,8 @@
-# Context Monitor untuk Google Antigravity (`v3.4.2`) — oleh Meta Mind
+# Context Monitor untuk Google Antigravity (`v3.5.0`) — oleh Meta Mind
 
 [English](../../README.md) | [Tiếng Việt](../../README.vi.md) | [简体中文](../zh-CN/README.md) | [繁體中文](../zh-TW/README.md) | [日本語](../ja/README.md) | [한국어](../ko/README.md) | [Español](../es/README.md) | [Français](../fr/README.md) | [Deutsch](../de/README.md) | [Português](../pt/README.md) | [Italiano](../it/README.md) | [Polski](../pl/README.md) | **Bahasa Indonesia** | [ไทย](../th/README.md) | [हिन्दी](../hi/README.md)
 
-[![Versi](https://img.shields.io/badge/versi-3.4.2-4f8ff7)](../../CHANGELOG.md)
+[![Versi](https://img.shields.io/badge/versi-3.5.0-4f8ff7)](../../CHANGELOG.md)
 [![Google Antigravity](https://img.shields.io/badge/Google%20Antigravity-Plugin%20%2B%20MCP%20App%20(SEP--1865)-34a853)](./GUIDE.md)
 [![Bahasa](https://img.shields.io/badge/bahasa-15%20paket%20%2B%20Auto--Sync-9b72f2)](./GUIDE.md)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%C2%B7%20macOS%20%C2%B7%20Linux-52525b)](../HOW_IT_WORKS.md)

@@ -1,4 +1,4 @@
-# Hướng dẫn chi tiết, cơ chế hoạt động và xử lý lỗi — Context Monitor (`v3.4.2`)
+# Hướng dẫn chi tiết, cơ chế hoạt động và xử lý lỗi — Context Monitor (`v3.5.0`)
 
 [← Giới thiệu và cài đặt nhanh (Tiếng Việt)](../../README.vi.md) | [English (Technical and multilingual guide)](../HOW_IT_WORKS.md) | **Tiếng Việt**
 
@@ -106,7 +106,7 @@ Context Monitor **không nghe lén mạng**, **không can thiệp kết nối AP
 - **Cách 3 (cài `.vsix` thủ công):** Mở **Extensions → `...` → Install from VSIX...** và chọn `ide-extension/dist/context-monitor-ide.vsix`.
 
 ### 4. Mở lại bảng bên bằng nút `+ → Context Monitor` hiển thị nhầm chat khác
-- Khi mở bằng nút `+`, Antigravity không truyền `conversationId` vào công cụ. Từ bản `v3.4.2`, widget nhận diện tình huống này (`bindingSource: 'fallback'`), không tự khóa cứng vào dự án khác mà hiện danh sách chat để bạn chọn đúng phiên trong 1 cú nhấp (hoặc gõ `/context` ngay trong ô chat để khóa tức thì).
+- Khi mở bằng nút `+`, Antigravity không truyền `conversationId` vào công cụ. Từ bản `v3.5.0`, widget nhận diện tình huống này (`bindingSource: 'fallback'`), không tự khóa cứng vào dự án khác mà hiện danh sách chat để bạn chọn đúng phiên trong 1 cú nhấp (hoặc gõ `/context` ngay trong ô chat để khóa tức thì).
 
 ### 5. Chat mới không tự mở bảng khi bạn thu nhỏ cửa sổ Antigravity
 - Antigravity bỏ qua lệnh tự mở bảng bên trong lúc cửa sổ đang bị thu nhỏ xuống thanh tác vụ/Dock.

@@ -1,4 +1,4 @@
-# Context Monitor 详细使用指南、工作原理与故障排查（`v3.4.2`）
+# Context Monitor 详细使用指南、工作原理与故障排查（`v3.5.0`）
 
 [← 概览与快速开始](./README.md) | [English Technical Guide](../HOW_IT_WORKS.md) | [Tiếng Việt](../vi/HUONG_DAN_CHI_TIET.md)
 
@@ -118,7 +118,7 @@ Context Monitor **不截获网络流量**、**不修改 API 请求**，也**不�
 
 ### 4. 通过 `+ → Context Monitor` 打开面板时显示了其他项目的对话
 - **原因：** 点击 `+` 手动打开侧边面板时，Antigravity 不会向插件传入 `conversationId`。
-- **解决方法：** `v3.4.2` 会自动识别此类无绑定启动（`bindingSource: 'fallback'`），不再错误锁定到其他项目的对话，而是切换为 `自动跟随最新活跃对话` 并预加载近期对话列表。您可以在顶部下拉框中一键选中当前对话，或在目标对话中输入 `/context` 立即锁定。
+- **解决方法：** `v3.5.0` 会自动识别此类无绑定启动（`bindingSource: 'fallback'`），不再错误锁定到其他项目的对话，而是切换为 `自动跟随最新活跃对话` 并预加载近期对话列表。您可以在顶部下拉框中一键选中当前对话，或在目标对话中输入 `/context` 立即锁定。
 
 ### 5. 发送新对话首轮消息时窗口被最小化，导致面板未自动打开
 - **原因：** 当 Antigravity 窗口处于最小化状态时，宿主会忽略自动打开侧边面板的指令。

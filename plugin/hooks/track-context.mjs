@@ -158,12 +158,15 @@ async function main() {
     : null;
 
   // Authoritative role classification:
+  // 0) Hook `rootConversationId` (Antigravity App v2.38.0+ / v2.42.0 & CLI v1.5.22+): O(1) child detection & Turn-1 parent confirmation
   // 1) Parent metadata across ALL brain dirs (beats USER_INPUT and active-window switches)
   // 2) Verified SYSTEM_MESSAGE harness markers (NEVER raw user prompt text!)
   // 3) USER_INPUT -> parent
   // 4) Unverified/unreadable -> ambiguous (fail safe: never terminate, never hijack active.json)
   const roleInfo = convId
-    ? classifyConversationRole(convId, safeExistingTranscript || compactTranscript)
+    ? classifyConversationRole(convId, safeExistingTranscript || compactTranscript, {
+        rootConversationId: payload.rootConversationId || null,
+      })
     : { role: 'ambiguous', parentConvId: null, reason: 'missing_conv_id' };
 
   const trimmedInput = String(payload.lastUserInput || '').trim();
@@ -177,7 +180,7 @@ async function main() {
   // Record per-conversation state with inter-process locking (never stores raw lastUserInput)
   recordHookEvent(
     compactTranscript ? { ...payload, transcriptPath: compactTranscript } : { ...payload, transcriptPath: '' },
-    { isChild, allowActiveUpdate },
+    { isChild, parentConvId: roleInfo.parentConvId || null, allowActiveUpdate },
   );
 
   // Stop hook: one-shot continuation after user armed "Copy /compact & continue" and ran native /compact

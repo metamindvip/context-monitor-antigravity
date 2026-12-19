@@ -1,4 +1,4 @@
-# Ausführlicher Leitfaden, Funktionsweise und Fehlerbehebung — Context Monitor (`v3.4.2`)
+# Ausführlicher Leitfaden, Funktionsweise und Fehlerbehebung — Context Monitor (`v3.5.0`)
 
 [← Überblick und Schnellstart](./README.md) | [English Technical Guide](../HOW_IT_WORKS.md) | [Tiếng Việt](../vi/HUONG_DAN_CHI_TIET.md)
 
@@ -122,7 +122,7 @@ Alle 15 Sprachpakete sind ohne externe Abhängigkeiten in `plugin/lib/i18n.mjs` 
 - **Schritt 3 (manuelle `.vsix`-Installation):** Öffnen Sie **Extensions → `...` → Install from VSIX...** und wählen Sie `ide-extension/dist/context-monitor-ide.vsix` (oder die `.vsix`-Datei aus den GitHub Releases).
 
 ### 4. Öffnen über `+ → Context Monitor` zeigt einen anderen Chat an
-- Beim manuellen Öffnen über `+` übergibt Antigravity keine `conversationId`. Ab `v3.4.2` erkennt Context Monitor dies (`bindingSource: 'fallback'`), wechselt auf `↻ Neuestem aktivem Chat folgen` statt sich an ein anderes Projekt zu sperren und bietet oben das Auswahlmenü zum sofortigen Sperren Ihres Chats (oder geben Sie direkt `/context` im Chat ein).
+- Beim manuellen Öffnen über `+` übergibt Antigravity keine `conversationId`. Ab `v3.5.0` erkennt Context Monitor dies (`bindingSource: 'fallback'`), wechselt auf `↻ Neuestem aktivem Chat folgen` statt sich an ein anderes Projekt zu sperren und bietet oben das Auswahlmenü zum sofortigen Sperren Ihres Chats (oder geben Sie direkt `/context` im Chat ein).
 
 ### 5. Ein neuer Chat hat das Panel nicht automatisch geöffnet, weil das Fenster minimiert war
 - Antigravity ignoriert `aux_pane`-Öffnungsaufrufe, solange das Hauptfenster minimiert ist.

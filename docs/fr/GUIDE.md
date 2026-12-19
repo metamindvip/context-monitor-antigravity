@@ -1,4 +1,4 @@
-# Guide détaillé, fonctionnement interne et dépannage — Context Monitor (`v3.4.2`)
+# Guide détaillé, fonctionnement interne et dépannage — Context Monitor (`v3.5.0`)
 
 [← Aperçu et démarrage rapide](./README.md) | [English Technical Guide](../HOW_IT_WORKS.md) | [Tiếng Việt](../vi/HUONG_DAN_CHI_TIET.md)
 
@@ -122,7 +122,7 @@ Les 15 langues sont regroupées sans dépendance dans `plugin/lib/i18n.mjs` et p
 - **Étape 3 (installation `.vsix` manuelle) :** Ouvrez **Extensions → `...` → Install from VSIX...** et choisissez `ide-extension/dist/context-monitor-ide.vsix` (ou le `.vsix` issu de GitHub Releases).
 
 ### 4. Rouvrir le panneau via `+ → Context Monitor` affiche une autre conversation
-- Lorsque le panneau est ouvert depuis `+`, Antigravity ne transmet pas de `conversationId`. Depuis `v3.4.2`, Context Monitor détecte ce cas (`bindingSource: 'fallback'`), bascule sur `↻ Suivre le dernier chat actif` au lieu de se verrouiller sur un autre projet et propose la liste déroulante en haut pour verrouiller votre chat en un clic (ou tapez `/context` dans le chat pour le lier immédiatement).
+- Lorsque le panneau est ouvert depuis `+`, Antigravity ne transmet pas de `conversationId`. Depuis `v3.5.0`, Context Monitor détecte ce cas (`bindingSource: 'fallback'`), bascule sur `↻ Suivre le dernier chat actif` au lieu de se verrouiller sur un autre projet et propose la liste déroulante en haut pour verrouiller votre chat en un clic (ou tapez `/context` dans le chat pour le lier immédiatement).
 
 ### 5. Un nouveau chat n'a pas ouvert le panneau car la fenêtre était réduite
 - Antigravity ignore les demandes d'ouverture de `aux_pane` pendant que la fenêtre est réduite dans la barre des tâches ou le Dock.

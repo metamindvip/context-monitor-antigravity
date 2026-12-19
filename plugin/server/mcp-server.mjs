@@ -201,7 +201,7 @@ function buildTextSummary(data) {
 
 const server = new McpServer({
   name: 'context-monitor',
-  version: '3.4.2',
+  version: '3.5.0',
 });
 
 function clientSupportsMcpApps() {

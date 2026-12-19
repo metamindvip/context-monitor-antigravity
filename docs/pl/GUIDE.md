@@ -1,4 +1,4 @@
-# Szczegółowy przewodnik, zasada działania i rozwiązywanie problemów — Context Monitor (`v3.4.2`)
+# Szczegółowy przewodnik, zasada działania i rozwiązywanie problemów — Context Monitor (`v3.5.0`)
 
 [← Przegląd i szybki start](./README.md) | [English Technical Guide](../HOW_IT_WORKS.md) | [Tiếng Việt](../vi/HUONG_DAN_CHI_TIET.md)
 
@@ -130,7 +130,7 @@ Aplikacje graficzne na macOS uruchamiane z Finder, Docka lub Spotlight otrzymuj�
 
 ### 4. Ponowne otwarcie panelu przez `+ → Context Monitor` pokazuje inny czat
 
-Gdy otwierasz panel przyciskiem `+`, Antigravity nie przekazuje identyfikatora `conversationId` do narzędzia. Od wersji `v3.4.2` widżet rozpoznaje to wywołanie (`bindingSource: 'fallback'`): zamiast po cichu przypinać się do czatu innego projektu, przełącza się na **`↻ Śledź najnowszy aktywny czat (wszystkie projekty)`** i wczytuje listę ostatnich sesji.
+Gdy otwierasz panel przyciskiem `+`, Antigravity nie przekazuje identyfikatora `conversationId` do narzędzia. Od wersji `v3.5.0` widżet rozpoznaje to wywołanie (`bindingSource: 'fallback'`): zamiast po cichu przypinać się do czatu innego projektu, przełącza się na **`↻ Śledź najnowszy aktywny czat (wszystkie projekty)`** i wczytuje listę ostatnich sesji.
 
 - **Rozwiązanie:** wybierz właściwy czat z listy rozwijanej u góry, aby go przypiąć (`🔒 Ten czat`), albo wpisz `/context` bezpośrednio w docelowym czacie.
 

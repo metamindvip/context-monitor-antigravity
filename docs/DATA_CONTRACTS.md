@@ -1,4 +1,4 @@
-# Data contracts and schemas — Context Monitor (`v3.4.2`)
+# Data contracts and schemas — Context Monitor (`v3.5.0`)
 
 Authoritative specification of all internal payloads, MCP interfaces, hook protocols, and persistent state files.
 
@@ -227,7 +227,7 @@ analyzeConversation({
 
 ## 2. MCP server interface (`plugin/server/mcp-server.mjs` → bundled `mcp-server.bundle.mjs`)
 
-- **Server identity:** `name: 'context-monitor'`, `version: '3.4.2'`, MCP server key `'cm'` (namespaced server: `context-monitor_cm`, tool prefix `mcp_context-monitor_cm_` = 23 chars, passes `agy plugin validate --strict`), transport: `StdioServerTransport`.
+- **Server identity:** `name: 'context-monitor'`, `version: '3.5.0'`, MCP server key `'cm'` (namespaced server: `context-monitor_cm`, tool prefix `mcp_context-monitor_cm_` = 23 chars, passes `agy plugin validate --strict`), transport: `StdioServerTransport`.
 - **UI Resource:** `ui://context-monitor/panel.html` (`RESOURCE_MIME_TYPE`, `_meta.ui: { prefersBorder: false, csp: { connectDomains: [], resourceDomains: [], frameDomains: [], baseUriDomains: [] } }`), reads `plugin/server/ui.html` (or `process.env.CONTEXT_MONITOR_UI_HTML`). On read failure returns a fixed static HTML error page (no `err.message` interpolation).
 - **SEP-1865 Capability Gating:** Inspects `getUiCapability(server.server.getClientCapabilities())`. Text-only clients (e.g. Antigravity CLI) see ONLY read-only `open_context_monitor` in `tools/list`, and calls to `app_get_context_state`, `app_update_prefs`, or `app_reset_guard` are rejected with `isError: true`.
 
@@ -246,7 +246,7 @@ All 4 handlers are wrapped in `try/catch` and return structured MCP error respon
 
 - **Registered events (`plugin/hooks.json`):** `SessionStart`, `PreInvocation`, `PostInvocation`, `Stop` (dual-OS zero-chmod launcher invoking `bin/run-node.cmd` on Windows `cmd /c` and `sh bin/run-node.sh` on Unix `sh -c`, `timeout: 10`; installed GitHub copies are further pinned per-OS by `install.mjs`).
 - **Stdin:** JSON hook payload read with a **3-second safety timeout**.
-- **Authoritative Role Classification:** Checks parent metadata across all brain dirs first (even when child transcript starts with `USER_INPUT` or active window changed), then `SYSTEM_MESSAGE` markers (never raw user prompts), then `USER_INPUT`; fails safe (no `terminate`, no `active.json` hijack) when role is ambiguous.
+- **Authoritative Role Classification:** Uses Antigravity `v2.38.0+` / `v2.42.0` hook `rootConversationId` first for O(1) child subagent/workflow detection (and Turn-1 root-chat confirmation before transcript flush), followed by parent metadata across all brain dirs (even when child transcript starts with `USER_INPUT` or active window changed), then `SYSTEM_MESSAGE` markers (never raw user prompts), then `USER_INPUT`; fails safe (no `terminate`, no `active.json` hijack) when role is ambiguous.
 - **Host Surface Gating:** Turn-1 Auto-Open & minimized-window retry run ONLY on Antigravity App (`aux_pane`), skipping `antigravity-ide/` (uses native IDE sidebar) and `antigravity-cli/` (text-only).
 - **Post-Checkpoint Safety:** After an explicit `CHECKPOINT` event with no positive planner measurement in the new cycle yet, `guard.thresholdExceeded` stays `false` until the first positive planner of the new cycle arrives.
 - **Stdout:** Always valid JSON terminated by `\n`:

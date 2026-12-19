@@ -1147,9 +1147,10 @@ export function loadSessionsState() {
   return { activeConversationId, sessions };
 }
 
-export function recordHookEvent(payload, { isChild = false, allowActiveUpdate = !isChild } = {}) {
+export function recordHookEvent(payload, { isChild = false, parentConvId = null, allowActiveUpdate = !isChild } = {}) {
   const convId = payload?.conversationId || payload?.sessionId;
   if (!isValidConvId(convId)) return null;
+  const safeParentConvId = isChild && isValidConvId(parentConvId) && parentConvId !== convId ? parentConvId : null;
 
   const res = updateConvStateLocked(convId, (existing) => {
     const prev = existing || {};
@@ -1175,6 +1176,7 @@ export function recordHookEvent(payload, { isChild = false, allowActiveUpdate = 
       lastEvent: payload.hookEventName || prev.lastEvent || '',
       invocationNum: typeof payload.invocationNum === 'number' ? payload.invocationNum : prev.invocationNum,
       ...(isChild ? { isChild: true, isChildVerified: true } : {}),
+      ...(safeParentConvId ? { parentConversationId: safeParentConvId } : {}),
       updatedAt: new Date().toISOString(),
       updatedAtMs: Date.now(),
     };
@@ -1450,6 +1452,9 @@ function decodeFileUriToPath(raw) {
       s = s.replace(/^file:\/\/localhost/i, '');
     } else if (/^file:\/\/\//i.test(s)) {
       s = s.replace(/^file:\/\//i, '');
+    } else if (/^file:\/\/[a-zA-Z](?::|%3a)(?:[\\/]|$)/i.test(s)) {
+      // Windows two-slash drive URI (e.g. file://C:/Users/... or file://c%3A/...) — NOT a UNC network share
+      s = s.replace(/^file:\/\//i, '');
     } else {
       // UNC file URI: file://server/share/path -> //server/share/path
       s = `//${s.replace(/^file:\/\//i, '')}`;
@@ -1702,9 +1707,17 @@ function detectChildMetaFromLines(lines) {
   return { isChild, parentConvId, sawUserInput };
 }
 
-export function classifyConversationRole(convId, transcriptPath = null) {
+export function classifyConversationRole(convId, transcriptPath = null, { rootConversationId = null } = {}) {
   if (!isValidConvId(convId)) {
     return { role: 'ambiguous', parentConvId: null, reason: 'invalid_conv_id' };
+  }
+
+  // Priority 0 (Antigravity App v2.38.0+ / v2.42.0 & CLI v1.5.22+):
+  // Hook payload provides authoritative `rootConversationId`. When it differs from `conversationId`,
+  // this session is guaranteed to be a child subagent / workflow worker in O(1) without scanning brain dirs.
+  const validRootId = isValidConvId(rootConversationId) ? rootConversationId : null;
+  if (validRootId && validRootId !== convId) {
+    return { role: 'child', parentConvId: validRootId, reason: 'hook_root_conv_id' };
   }
 
   // Priority 1: Authoritative parent-child registration ALWAYS beats USER_INPUT heuristics
@@ -1715,7 +1728,7 @@ export function classifyConversationRole(convId, transcriptPath = null) {
 
   const convState = loadConvState(convId);
   if (convState?.isChild === true && convState?.isChildVerified === true) {
-    return { role: 'child', parentConvId: null, reason: 'verified_state' };
+    return { role: 'child', parentConvId: convState.parentConversationId || null, reason: 'verified_state' };
   }
 
   // Priority 2: Verified transcript SYSTEM_MESSAGE markers (never USER_INPUT text!)
@@ -1732,8 +1745,17 @@ export function classifyConversationRole(convId, transcriptPath = null) {
       if (meta.sawUserInput) {
         return { role: 'parent', parentConvId: null, reason: 'user_input' };
       }
+      if (validRootId && validRootId === convId) {
+        return { role: 'parent', parentConvId: null, reason: 'hook_root_conv_id' };
+      }
       return { role: 'ambiguous', parentConvId: null, reason: 'no_user_input_marker' };
     }
+  }
+
+  // Turn-1 fast path on Antigravity v2.38.0+ / v2.42.0: transcript may not be flushed yet on invNum=0,
+  // but host explicitly confirmed rootConversationId === conversationId (and no parent registration exists).
+  if (validRootId && validRootId === convId) {
+    return { role: 'parent', parentConvId: null, reason: 'hook_root_conv_id' };
   }
 
   return { role: 'ambiguous', parentConvId: null, reason: 'transcript_unavailable' };
@@ -1925,6 +1947,7 @@ function readUsageEntriesCached(rawTranscriptPath) {
   let totalVotes = 0;
   let lastModel = '';
   let isChild = false;
+  let isForked = false;
   let parentConvId = null;
 
   try {
@@ -1936,6 +1959,16 @@ function readUsageEntriesCached(rawTranscriptPath) {
     parentConvId = headMeta.parentConvId;
 
     for (const line of lines) {
+      if (!isForked && line.includes('SYSTEM_MESSAGE') && /Conversation Forked|Forked from/i.test(line)) {
+        try {
+          const maybeSys = JSON.parse(line);
+          if (maybeSys?.type === 'SYSTEM_MESSAGE' && typeof maybeSys.content === 'string' && /Conversation Forked|Forked from/i.test(maybeSys.content)) {
+            isForked = true;
+          }
+        } catch {
+          // ignore
+        }
+      }
       // P2-04: Prefilter by event token substring (immune to nested metadata.type preceding top-level type)
       if (!line.includes('PLANNER_RESPONSE') && !line.includes('CHECKPOINT')) continue;
       try {
@@ -1981,7 +2014,7 @@ function readUsageEntriesCached(rawTranscriptPath) {
     }
   }
 
-  const data = { entries, inferredProject, lastModel, isChild, parentConvId };
+  const data = { entries, inferredProject, lastModel, isChild, isForked, parentConvId };
   lruSet(usageFileCache, transcriptPath, { mtimeMs: st.mtimeMs, size: st.size, ino: st.ino, data }, 600);
   return data;
 }
@@ -2081,9 +2114,14 @@ export function computeRollingUsage(lang = 'en') {
 
   const brainEntries = listBrainTranscriptEntries().filter((item) => now - item.mtimeMs <= MS_7D + 120_000);
 
-  // Build parent <-> child map from swarm/members.json & subagents/*.json for accurate project attribution
+  // Build parent <-> child map from hook state, swarm/members.json & subagents/*.json for accurate project attribution
   const childToParent = new Map();
   const uriProjectByConv = new Map();
+  for (const [cid, sess] of Object.entries(sessionsState.sessions || {})) {
+    if (sess?.isChild && isValidConvId(sess.parentConversationId) && sess.parentConversationId !== cid) {
+      childToParent.set(cid, sess.parentConversationId);
+    }
+  }
   for (const item of brainEntries) {
     const gtSwarm = readSwarmMembersGroundTruth(item.convId, item.brainDir);
     if (gtSwarm) {
@@ -2134,20 +2172,37 @@ export function computeRollingUsage(lang = 'en') {
     return '';
   };
 
-  for (const item of brainEntries) {
+  // Process non-forked conversations first so forked branches (Antigravity v2.39.0+) don't double-count copied parent history
+  const orderedBrainEntries = brainEntries.slice().sort((a, b) => {
+    const fa = fileInfoByConv.get(a.convId)?.isForked ? 1 : 0;
+    const fb = fileInfoByConv.get(b.convId)?.isForked ? 1 : 0;
+    if (fa !== fb) return fa - fb;
+    return (a.mtimeMs || 0) - (b.mtimeMs || 0);
+  });
+  const seenTurnKeys = new Set();
+
+  for (const item of orderedBrainEntries) {
     const fileInfo = fileInfoByConv.get(item.convId);
     if (!fileInfo) continue;
     const entries = fileInfo.entries || [];
     const isChild = childToParent.has(item.convId) || Boolean(fileInfo.isChild);
+    const isForked = Boolean(fileInfo.isForked);
     const projectName = resolveProjectForConv(item.convId) || t(lang, 'otherProject');
 
     let hit5h = false;
     let hit7d = false;
+    const convTurnKeys = [];
 
     for (const e of entries) {
       const age = now - e.ts;
       // Allow up to 120s negative skew (local clock slightly behind server UTC)
       if (age < -120_000 || age > MS_7D) continue;
+      const sig =
+        e.inTok + e.cacheTok + e.outTok > 0
+          ? `${e.ts}|${e.model}|${e.inTok}|${e.cacheTok}|${e.outTok}`
+          : '';
+      if (isForked && sig && seenTurnKeys.has(sig)) continue;
+      if (sig) convTurnKeys.push(sig);
       const mLabel = getShortModelLabel(e.model);
       hit7d = true;
       last7d.inputTokens += e.inTok;
@@ -2169,6 +2224,7 @@ export function computeRollingUsage(lang = 'en') {
         if (last5h.oldestTs === null || e.ts < last5h.oldestTs) last5h.oldestTs = e.ts;
       }
     }
+    for (const sig of convTurnKeys) seenTurnKeys.add(sig);
 
     // Do not inflate top-level conversation counts with child subagent/swarm worker dirs
     if (!isChild) {
@@ -2281,12 +2337,12 @@ export function getModelMeta(rawModel, observedMaxTokens = 0) {
 
   const lower = id.toLowerCase();
 
-  // Handle already human-formatted labels gracefully (e.g. "Orchestrator (Carbon)", "Gemini 3.5 Flash Lite")
+  // Handle already human-formatted labels gracefully (e.g. "Orchestrator (Carbon)", "Gemini Helium (High)", "Gemini 3.5 Flash Lite")
   if (id.includes(' ')) {
     let cw = 512_000;
     if (/\b2m\b/i.test(lower)) cw = 2_097_152;
     else if (/\b1m\b/i.test(lower)) cw = 1_048_576;
-    else if (/\b(?:neon|carbon|hydrogen|argon)\b/i.test(lower)) cw = 512_000;
+    else if (/\b(?:neon|carbon|helium|hydrogen|argon)\b/i.test(lower)) cw = 512_000;
     else if (/\bgpt[-_\s]?4\.1\b/i.test(lower)) cw = 1_048_576;
     else if (/\bgpt[-_\s]?5\b/i.test(lower)) cw = 400_000;
     else if (lower.includes('gemini')) cw = 1_048_576;
@@ -2355,6 +2411,12 @@ export function getModelMeta(rawModel, observedMaxTokens = 0) {
       efforts.unshift(EFFORT_LABELS[tailLower]);
       parts.pop();
       stripped = true;
+      continue;
+    }
+    // 5) Internal Antigravity routing suffix (e.g. gemini-4-hydrogen-tiered-high -> Gemini 4 Hydrogen (High))
+    if (len > 2 && tailLower === 'tiered' && parts[0]?.toLowerCase() === 'gemini') {
+      parts.pop();
+      stripped = true;
     }
   }
 
@@ -2395,7 +2457,9 @@ export function getModelMeta(rawModel, observedMaxTokens = 0) {
 
     // Compact shortName for narrow Side Panel Orchestrator pills
     let shortBase = baseName;
-    if (/^Gemini\s+4\s+/i.test(baseName)) {
+    if (/^Gemini\s+(?:4\s+)?(Neon|Carbon|Helium|Hydrogen|Argon)\b/i.test(baseName)) {
+      shortBase = baseName.replace(/^Gemini\s+(?:4\s+)?/i, '');
+    } else if (/^Gemini\s+4\s+/i.test(baseName)) {
       shortBase = baseName.replace(/^Gemini\s+4\s+/i, '');
     } else if (/^Gemini\s+(\d+(?:\.\d+)?)\s+/i.test(baseName)) {
       shortBase = baseName.replace(/^Gemini\s+(\d+(?:\.\d+)?)\s+/i, 'G$1 ');
@@ -2420,8 +2484,8 @@ export function getModelMeta(rawModel, observedMaxTokens = 0) {
   } else if (/(?:^|[-_])(?:gpt|o[1-9])(?:[-_.]|$)/.test(cleanedLower)) {
     contextWindow = 200_000;
   } else if (
-    /gemini[-_]?4[-_]?(?:neon|carbon|hydrogen|argon)(?:$|[-_])/.test(cleanedLower) ||
-    (cleanedLower.includes('gemini') && /(?:^|[-_])(?:neon|carbon|hydrogen|argon)(?:$|[-_])/.test(cleanedLower))
+    /gemini[-_]?(?:4[-_]?)?(?:neon|carbon|helium|hydrogen|argon)(?:$|[-_])/.test(cleanedLower) ||
+    (cleanedLower.includes('gemini') && /(?:^|[-_])(?:neon|carbon|helium|hydrogen|argon)(?:$|[-_])/.test(cleanedLower))
   ) {
     contextWindow = 512_000;
   } else if (/(?:^|[-_])gemini(?:[-_]|$)/.test(cleanedLower)) {
@@ -2887,7 +2951,7 @@ function getDisabledPluginsSet(cfg) {
   const disabled = new Set();
   const pluginsCfg = cfg && cfg.plugins ? cfg.plugins : {};
   for (const [dir, entry] of Object.entries(pluginsCfg)) {
-    if (entry && entry.enabled === false) {
+    if (entry && (entry.enabled === false || entry.needsReview === true || entry.paused === true)) {
       disabled.add(dir);
     }
   }
@@ -2910,14 +2974,53 @@ function listMarkdownFiles(dirPath) {
   return results;
 }
 
-function collectSkillsInDir(skillsDir, source, out) {
+function parseSemverTuple(name) {
+  const m = /^v?(\d+)\.(\d+)\.(\d+)(?:-[0-9A-Za-z.-]+)?$/.exec(String(name || '').trim());
+  if (!m) return null;
+  return [Number(m[1]), Number(m[2]), Number(m[3]), name.includes('-') ? 0 : 1];
+}
+
+function resolveVersionedSkillFile(entryDir) {
+  const direct = join(entryDir, 'SKILL.md');
+  if (existsSync(direct)) return direct;
+  // Support Antigravity versioned skill packages: skills/<pkg>/stable/SKILL.md or skills/<pkg>/<semver>/SKILL.md
+  const stable = join(entryDir, 'stable', 'SKILL.md');
+  if (existsSync(stable)) return stable;
+  try {
+    let bestFile = null;
+    let bestVer = null;
+    for (const sub of readdirSync(entryDir, { withFileTypes: true })) {
+      const subDir = join(entryDir, sub.name);
+      if (!direntIsDirectory(sub, subDir)) continue;
+      const ver = parseSemverTuple(sub.name);
+      if (!ver) continue;
+      const candidate = join(subDir, 'SKILL.md');
+      if (!existsSync(candidate)) continue;
+      if (
+        !bestVer ||
+        ver[0] > bestVer[0] ||
+        (ver[0] === bestVer[0] && ver[1] > bestVer[1]) ||
+        (ver[0] === bestVer[0] && ver[1] === bestVer[1] && ver[2] > bestVer[2]) ||
+        (ver[0] === bestVer[0] && ver[1] === bestVer[1] && ver[2] === bestVer[2] && ver[3] > bestVer[3])
+      ) {
+        bestVer = ver;
+        bestFile = candidate;
+      }
+    }
+    return bestFile;
+  } catch {
+    return null;
+  }
+}
+
+function collectSkillsInDir(skillsDir, source, out, seenNames = null) {
   if (!existsSync(skillsDir)) return;
   try {
     for (const entry of readdirSync(skillsDir, { withFileTypes: true })) {
       const entryDir = join(skillsDir, entry.name);
       if (!direntIsDirectory(entry, entryDir)) continue;
-      const skillFile = join(entryDir, 'SKILL.md');
-      if (!existsSync(skillFile)) continue;
+      const skillFile = resolveVersionedSkillFile(entryDir);
+      if (!skillFile) continue;
       try {
         const raw = readFileSync(skillFile, 'utf8');
         let name = entry.name;
@@ -2929,8 +3032,45 @@ function collectSkillsInDir(skillsDir, source, out) {
           const dm = /^description:\s*(.+)$/m.exec(fm[1]);
           if (dm) desc = dm[1].trim();
         }
+        const dedupKey = seenNames ? name.toLowerCase() : null;
+        if (dedupKey && seenNames.has(dedupKey)) continue;
+        if (dedupKey) seenNames.add(dedupKey);
         const metaTokens = estimateTokens(`${name} (${skillFile}): ${desc || raw.slice(0, 220)}`);
         out.push({ name, source, path: skillFile, metaTokens });
+      } catch {
+        // ignore
+      }
+    }
+  } catch {
+    // ignore
+  }
+}
+
+function collectAgentsInDir(agentsDir, source, out, seenNames = null) {
+  if (!existsSync(agentsDir)) return;
+  try {
+    for (const entry of readdirSync(agentsDir, { withFileTypes: true })) {
+      const full = join(agentsDir, entry.name);
+      let agentName = '';
+      let agentFile = '';
+      if (entry.name.toLowerCase().endsWith('.md') && direntIsFile(entry, full)) {
+        agentName = basename(full, '.md');
+        agentFile = full;
+      } else if (direntIsDirectory(entry, full)) {
+        // Antigravity supports both agents/<name>.md and agents/<name>/agent.md
+        const nested = join(full, 'agent.md');
+        if (existsSync(nested)) {
+          agentName = entry.name;
+          agentFile = nested;
+        }
+      }
+      if (!agentFile || !agentName) continue;
+      const dedupKey = seenNames ? agentName.toLowerCase() : null;
+      if (dedupKey && seenNames.has(dedupKey)) continue;
+      if (dedupKey) seenNames.add(dedupKey);
+      try {
+        const sz = statSync(agentFile).size;
+        out.push({ name: agentName, source, path: agentFile, metaTokens: Math.min(250, Math.ceil(sz / 8)) });
       } catch {
         // ignore
       }
@@ -3048,20 +3188,43 @@ export function sanitizeAnalysisOutput(data, { surface = 'app' } = {}) {
   };
 }
 
-function collectMcpFromFile(filePath, source, out) {
+function collectMcpFromFile(filePath, source, out, overlayFilePath = null) {
   const json = readJsonSafe(filePath, null);
   if (!json || typeof json !== 'object') return;
+  const overlayJson = overlayFilePath ? readJsonSafe(overlayFilePath, null) : null;
+  const overlayServers =
+    overlayJson && typeof overlayJson === 'object' ? overlayJson.mcpServers || overlayJson.servers || {} : {};
   const servers = json.mcpServers || json.servers || {};
   for (const [name, cfg] of Object.entries(servers)) {
-    if (!cfg || cfg.disabled === true) continue;
+    const ov = overlayServers[name] && typeof overlayServers[name] === 'object' ? overlayServers[name] : null;
+    if (!cfg || cfg.disabled === true || ov?.disabled === true) continue;
     out.push({
       name: source === 'global' || source === 'workspace' ? name : `${source}_${name}`,
       rawName: name,
       source,
-      eager: Boolean(cfg.eager),
+      eager: Boolean(ov?.eager ?? cfg.eager),
       command: sanitizeMcpCommand(cfg.command || cfg.url || cfg.serverUrl || ''),
     });
   }
+}
+
+function readPluginManifest(pluginDir) {
+  for (const rel of [
+    join('.antigravity-plugin', 'plugin.json'),
+    join('.gemini-plugin', 'plugin.json'),
+    'plugin.json',
+  ]) {
+    const p = join(pluginDir, rel);
+    if (existsSync(p)) {
+      const m = readJsonSafe(p, null);
+      if (m && typeof m === 'object') return m;
+    }
+  }
+  return null;
+}
+
+function isAgentPluginsPortableManifest(manifest) {
+  return typeof manifest?.$schema === 'string' && manifest.$schema.includes('agent-plugins.org/schemas/');
 }
 
 function normalizeEnvCacheKey(workspacePaths) {
@@ -3125,69 +3288,88 @@ export function scanEnvironment(workspacePaths = []) {
     }
   };
 
-  addRuleFile(join(GEMINI_DIR, 'GEMINI.md'), 'global');
-  addRuleFile(join(GEMINI_DIR, 'AGENTS.md'), 'global');
-  for (const f of listMarkdownFiles(join(CONFIG_DIR, 'rules'))) addRuleFile(f, 'global');
-  collectSkillsInDir(join(CONFIG_DIR, 'skills'), 'global', skills);
-  for (const f of listMarkdownFiles(join(CONFIG_DIR, 'agents'))) {
-    try {
-      const sz = statSync(f).size;
-      agents.push({ name: basename(f, '.md'), source: 'global', path: f, metaTokens: Math.min(250, Math.ceil(sz / 8)) });
-    } catch {
-      // ignore
-    }
-  }
-  collectMcpFromFile(join(CONFIG_DIR, 'mcp_config.json'), 'global', mcpServers);
-  collectSkillsInDir(join(GEMINI_DIR, 'antigravity', 'builtin', 'skills'), 'builtin', skills);
+  const seenSkillNames = new Set();
+  const seenAgentNames = new Set();
+  const seenPluginDirs = new Set();
 
-  const pluginsRoot = join(CONFIG_DIR, 'plugins');
-  if (existsSync(pluginsRoot)) {
+  const collectPluginsInRoot = (pluginsRoot, scopePrefix) => {
+    if (!existsSync(pluginsRoot)) return;
     try {
       for (const entry of readdirSync(pluginsRoot, { withFileTypes: true })) {
         const pDir = join(pluginsRoot, entry.name);
         if (!direntIsDirectory(entry, pDir)) continue;
-        const manifest = readJsonSafe(join(pDir, 'plugin.json'), null);
+        const pluginKey = `${scopePrefix}:${entry.name.toLowerCase()}`;
+        if (seenPluginDirs.has(pluginKey)) continue;
+        const manifest = readPluginManifest(pDir);
         if (!manifest) continue;
         const explicitEnabled = cfg?.plugins?.[entry.name]?.enabled;
         if (disabledPlugins.has(entry.name) || (manifest.disabled === true && explicitEnabled !== true)) {
           continue;
         }
+        seenPluginDirs.add(pluginKey);
+        const pluginSource = `plugin:${entry.name}`;
         enabledPlugins.push(manifest.displayName || manifest.name || entry.name);
-        for (const f of listMarkdownFiles(join(pDir, 'rules'))) addRuleFile(f, `plugin:${entry.name}`);
-        collectSkillsInDir(join(pDir, 'skills'), `plugin:${entry.name}`, skills);
-        for (const f of listMarkdownFiles(join(pDir, 'agents'))) {
-          try {
-            const sz = statSync(f).size;
-            agents.push({ name: basename(f, '.md'), source: `plugin:${entry.name}`, path: f, metaTokens: Math.min(250, Math.ceil(sz / 8)) });
-          } catch {
-            // ignore
+        for (const f of listMarkdownFiles(join(pDir, 'rules'))) addRuleFile(f, pluginSource);
+        collectSkillsInDir(join(pDir, 'skills'), pluginSource, skills);
+        // Native plugin.json optional extra `skills` folders (ignored for Agent Plugins 1.0/1.1 portable schemas)
+        if (!isAgentPluginsPortableManifest(manifest) && manifest.skills) {
+          const extraSkillDirs = Array.isArray(manifest.skills) ? manifest.skills : [manifest.skills];
+          const realPluginRoot = realpathSafe(pDir) || resolve(pDir);
+          for (const relSkillDir of extraSkillDirs) {
+            if (typeof relSkillDir !== 'string' || !relSkillDir.trim()) continue;
+            const candidateExtra = resolve(pDir, relSkillDir.trim());
+            const realExtra = realpathSafe(candidateExtra);
+            if (realExtra && isCanonicalPathUnderRoot(realExtra, realPluginRoot, { allowExactRoot: false })) {
+              collectSkillsInDir(realExtra, pluginSource, skills);
+            }
           }
         }
-        collectMcpFromFile(join(pDir, 'mcp_config.json'), entry.name, mcpServers);
+        collectAgentsInDir(join(pDir, 'agents'), pluginSource, agents);
+        if (isAgentPluginsPortableManifest(manifest)) {
+          collectMcpFromFile(
+            join(pDir, 'mcp.json'),
+            entry.name,
+            mcpServers,
+            join(pDir, 'com.google.antigravity', 'mcp_config.json'),
+          );
+        } else {
+          collectMcpFromFile(join(pDir, 'mcp_config.json'), entry.name, mcpServers);
+        }
       }
     } catch {
       // ignore
     }
-  }
+  };
 
+  // Precedence order for deduplicated skills & agents: workspace > ~/.gemini/config > ~/.agents/skills > builtin
   for (const ws of workspacePaths || []) {
     if (!ws || !existsSync(ws)) continue;
     addRuleFile(join(ws, 'GEMINI.md'), 'workspace');
     addRuleFile(join(ws, 'AGENTS.md'), 'workspace');
-    for (const sub of ['.agents', '.agent']) {
+    for (const sub of ['.agents', '.agent', '_agents', '_agent']) {
+      addRuleFile(join(ws, sub, 'GEMINI.md'), 'workspace');
+      addRuleFile(join(ws, sub, 'AGENTS.md'), 'workspace');
       for (const f of listMarkdownFiles(join(ws, sub, 'rules'))) addRuleFile(f, 'workspace');
-      collectSkillsInDir(join(ws, sub, 'skills'), 'workspace', skills);
-      for (const f of listMarkdownFiles(join(ws, sub, 'agents'))) {
-        try {
-          const sz = statSync(f).size;
-          agents.push({ name: basename(f, '.md'), source: 'workspace', path: f, metaTokens: Math.min(250, Math.ceil(sz / 8)) });
-        } catch {
-          // ignore
-        }
-      }
+      collectSkillsInDir(join(ws, sub, 'skills'), 'workspace', skills, seenSkillNames);
+      collectAgentsInDir(join(ws, sub, 'agents'), 'workspace', agents, seenAgentNames);
       collectMcpFromFile(join(ws, sub, 'mcp_config.json'), 'workspace', mcpServers);
+      collectPluginsInRoot(join(ws, sub, 'plugins'), 'workspace');
     }
   }
+
+  addRuleFile(join(GEMINI_DIR, 'GEMINI.md'), 'global');
+  addRuleFile(join(GEMINI_DIR, 'AGENTS.md'), 'global');
+  addRuleFile(join(CONFIG_DIR, 'GEMINI.md'), 'global');
+  addRuleFile(join(CONFIG_DIR, 'AGENTS.md'), 'global');
+  for (const f of listMarkdownFiles(join(CONFIG_DIR, 'rules'))) addRuleFile(f, 'global');
+  collectSkillsInDir(join(CONFIG_DIR, 'skills'), 'global', skills, seenSkillNames);
+  // Antigravity v2.36.0+ cross-tool Agent Skills global folder (~/.agents/skills/, lower priority than ~/.gemini/config/skills/)
+  collectSkillsInDir(join(homedir(), '.agents', 'skills'), 'global', skills, seenSkillNames);
+  collectAgentsInDir(join(CONFIG_DIR, 'agents'), 'global', agents, seenAgentNames);
+  collectMcpFromFile(join(CONFIG_DIR, 'mcp_config.json'), 'global', mcpServers);
+  collectSkillsInDir(join(GEMINI_DIR, 'antigravity', 'builtin', 'skills'), 'builtin', skills, seenSkillNames);
+
+  collectPluginsInRoot(join(CONFIG_DIR, 'plugins'), 'global');
 
   const rules = Array.from(rulesMap.values());
   const data = {
@@ -3240,6 +3422,18 @@ function describeToolCallShort(tc) {
   if (name === 'invoke_subagent') {
     const role = unwrapToolArg(args.Role || args.TypeName || '');
     return { kind: 'subagent', target: role };
+  }
+  if (name === 'run_workflow') {
+    const desc = unwrapToolArg(args.Description || '');
+    const sp = unwrapToolArg(args.ScriptPath || '');
+    const label = desc ? (desc.length > 28 ? `${desc.slice(0, 26)}…` : desc) : sp ? basename(sp.replace(/\\/g, '/')) : '';
+    return { kind: 'raw', name: 'workflow', target: label };
+  }
+  if (name === 'swarm') {
+    const act = unwrapToolArg(args.action || '');
+    const targetName = unwrapToolArg(args.name || args.title || '');
+    const label = [act, targetName].filter(Boolean).join(' ');
+    return { kind: 'raw', name: 'swarm', target: label };
   }
   return { kind: 'raw', name, target: base };
 }
@@ -4112,10 +4306,28 @@ function applyTranscriptLine(s, rawLine) {
         } else if (act === 'model') {
           const wName = unwrapToolArg(tc.args?.name || '');
           const newMod = unwrapToolArg(tc.args?.model || '');
-          if (wName && s.swarmWorkersMap.has(wName) && newMod) {
-            const w = s.swarmWorkersMap.get(wName);
-            w.model = newMod;
-            w.updatedAt = tsNow;
+          if (newMod) {
+            if (wName === 'all') {
+              for (const w of s.swarmWorkersMap.values()) {
+                if (w.status !== 'killed') {
+                  w.model = newMod;
+                  w.updatedAt = tsNow;
+                }
+              }
+            } else if (wName && s.swarmWorkersMap.has(wName)) {
+              const w = s.swarmWorkersMap.get(wName);
+              w.model = newMod;
+              w.updatedAt = tsNow;
+            } else if (wName) {
+              // Sharded worker group update by base name (e.g. name="worker" -> worker-1, worker-2, ...)
+              const prefix = `${wName}-`;
+              for (const [k, w] of s.swarmWorkersMap.entries()) {
+                if (k.startsWith(prefix) && /^\d+$/.test(k.slice(prefix.length)) && w.status !== 'killed') {
+                  w.model = newMod;
+                  w.updatedAt = tsNow;
+                }
+              }
+            }
           }
         } else if (act === 'kill') {
           const wName = unwrapToolArg(tc.args?.name || '');

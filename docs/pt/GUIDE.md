@@ -1,4 +1,4 @@
-# Guia detalhado, funcionamento interno e solução de problemas — Context Monitor (`v3.4.2`)
+# Guia detalhado, funcionamento interno e solução de problemas — Context Monitor (`v3.5.0`)
 
 [← Visão geral e início rápido](./README.md) | [English Technical Guide](../HOW_IT_WORKS.md) | [Tiếng Việt](../vi/HUONG_DAN_CHI_TIET.md)
 
@@ -122,7 +122,7 @@ Todos os 15 idiomas ficam embutidos sem dependências externas em `plugin/lib/i1
 - **Passo 3 (instalação `.vsix` manual):** Abra **Extensions → `...` → Install from VSIX...** e escolha `ide-extension/dist/context-monitor-ide.vsix` (ou o `.vsix` baixado dos GitHub Releases).
 
 ### 4. Reabrir o painel em `+ → Context Monitor` mostra outra conversa
-- Quando aberto manualmente pelo botão `+`, o Antigravity chama a ferramenta sem `conversationId`. A partir da `v3.4.2`, o Context Monitor identifica esse caso (`bindingSource: 'fallback'`), muda para `↻ Seguir último chat ativo` em vez de travar em outro projeto e exibe o seletor no topo para travar seu chat em um clique (ou digite `/context` no chat para vincular imediatamente).
+- Quando aberto manualmente pelo botão `+`, o Antigravity chama a ferramenta sem `conversationId`. A partir da `v3.5.0`, o Context Monitor identifica esse caso (`bindingSource: 'fallback'`), muda para `↻ Seguir último chat ativo` em vez de travar em outro projeto e exibe o seletor no topo para travar seu chat em um clique (ou digite `/context` no chat para vincular imediatamente).
 
 ### 5. Um novo chat não abriu o painel automaticamente porque a janela estava minimizada
 - O Antigravity ignora solicitações para abrir `aux_pane` enquanto a janela principal está minimizada na barra de tarefas ou no Dock.

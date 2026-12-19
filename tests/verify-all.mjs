@@ -328,7 +328,12 @@ check('3. Model parser: current, future, dates-before-effort, adaptive ceiling (
   const cases = [
     ['gemini-4-neon-xhigh', 0, 'Gemini 4 Neon (XHigh)', 512_000],
     ['gemini-4-carbon-high', 0, 'Gemini 4 Carbon (High)', 512_000],
+    ['gemini-helium', 0, 'Gemini Helium', 512_000],
+    ['gemini-helium-high', 0, 'Gemini Helium (High)', 512_000],
+    ['gemini-helium-xhigh', 0, 'Gemini Helium (XHigh)', 512_000],
+    ['Gemini Helium (High)', 0, 'Gemini Helium (High)', 512_000],
     ['gemini-4-hydrogen-xhigh', 0, 'Gemini 4 Hydrogen (XHigh)', 512_000],
+    ['gemini-4-hydrogen-tiered-high', 0, 'Gemini 4 Hydrogen (High)', 512_000],
     ['gemini-3.5-flash-lite', 0, 'Gemini 3.5 Flash Lite', 1_048_576],
     ['gemini-5-oxygen-ultra-xhigh', 0, 'Gemini 5 Oxygen Ultra (XHigh)', 1_048_576],
     ['claude-opus-4-6-thinking-20260501', 0, 'Claude Opus 4.6 (Thinking)', 200_000],
@@ -4581,9 +4586,9 @@ await checkAsync('25. [GH-01/GH-03/GH-07 R3] Legacy .state/ preservation + reins
       const init = await client.rpc(1, 'initialize', {
         protocolVersion: '2024-11-05',
         capabilities: { extensions: { 'io.modelcontextprotocol/ui': { mimeTypes: ['text/html;profile=mcp-app'] } } },
-        clientInfo: { name: 'r3-verifier', version: '3.4.2' },
+        clientInfo: { name: 'r3-verifier', version: '3.5.0' },
       });
-      assert.equal(init?.result?.serverInfo?.version, '3.4.2');
+      assert.equal(init?.result?.serverInfo?.version, '3.5.0');
       const tools = await client.rpc(2, 'tools/list');
       assert.equal(tools?.result?.tools?.length, 5);
       const resRead = await client.rpc(3, 'resources/read', { uri: 'ui://context-monitor/panel.html' });
@@ -4941,7 +4946,7 @@ await checkAsync('25. [GH-01/GH-03/GH-07 R3] Legacy .state/ preservation + reins
       rootFiles: ['plugin.json', 'package.json', 'hooks.json', 'mcp_config.json'],
       runtimeDirs: ['lib', 'hooks', 'skills'],
       serverFiles: ['mcp-server.bundle.mjs', 'ui.html'],
-      version: '3.4.2',
+      version: '3.5.0',
       includeUninstall: true,
     });
     assert.equal(stg.ok, true, `createStagedPluginDir failed: ${stg.error}`);
@@ -4988,6 +4993,190 @@ await checkAsync('25. [GH-01/GH-03/GH-07 R3] Legacy .state/ preservation + reins
   assert.ok(privacyMd.includes('legacy `.state/`') && privacyMd.includes('single resolved plugin-owned state directory'));
   assert.ok(boundariesMd.startsWith('# Platform boundaries and lessons learned'));
   assert.ok(!boundariesMd.includes('Cannot Be Triggered Programmatically'));
+});
+
+// Antigravity v2.42.0 & Gemini Helium Compatibility Suite (v3.5.0)
+check('Antigravity v2.42.0 & Gemini Helium: 512K window, rootConversationId, discovery parity, Win file:// URI, fork dedup, swarm model', () => {
+  // 1) Gemini Helium shortName & Orchestrator Neon -> Helium pair
+  const helMeta = getModelMeta('gemini-helium-high');
+  assert.equal(helMeta.contextWindow, 512_000);
+  assert.equal(helMeta.shortName, 'Helium (High)');
+  const tieredMeta = getModelMeta('gemini-4-hydrogen-tiered-high');
+  assert.equal(tieredMeta.displayName, 'Gemini 4 Hydrogen (High)');
+  assert.equal(tieredMeta.contextWindow, 512_000);
+
+  const orchConvId = 'v350_orch_helium_0001';
+  const orchTr = makeBrainLog(orchConvId, [
+    { type: 'USER_INPUT', step_index: 0, created_at: '2026-12-19T01:00:00Z', content: '<USER_REQUEST>Build API</USER_REQUEST>' },
+    { type: 'PLANNER_RESPONSE', step_index: 1, created_at: '2026-12-19T01:00:05Z', model: 'gemini-4-neon-high', input_tokens: 12000, cache_read_tokens: 18000, output_tokens: 400, tool_calls: [] },
+    {
+      type: 'PLANNER_RESPONSE', step_index: 2, created_at: '2026-12-19T01:00:10Z', model: 'gemini-helium-xhigh',
+      input_tokens: 10000, cache_read_tokens: 30000, output_tokens: 500,
+      tool_calls: [{ name: 'run_workflow', args: { Description: '"Fan-out code review"' } }],
+    },
+    { type: 'GENERIC', step_index: 3, created_at: '2026-12-19T01:00:15Z', content: 'done' },
+    { type: 'PLANNER_RESPONSE', step_index: 4, created_at: '2026-12-19T01:00:20Z', model: 'gemini-helium-xhigh', input_tokens: 20000, cache_read_tokens: 35000, output_tokens: 300, tool_calls: [] },
+  ]);
+  const orchData = analyzeConversation({ conversationId: orchConvId, transcriptPath: orchTr, includeRollingUsage: false, includeEnv: false, language: 'en' });
+  assert.equal(orchData.model.contextWindow, 512_000, 'Orchestrator Neon + Helium must share 512K window');
+  assert.ok(orchData.orchestrator?.active, 'Orchestrator must activate for Neon -> Helium');
+  assert.equal(orchData.orchestrator.executor.shortName, 'Helium (XHigh)');
+  assert.ok(orchData.topSteps.some((s) => s.label.includes('workflow (Fan-out code review)')), 'run_workflow must render friendly causal label');
+
+  // 2) Native rootConversationId classification (O(1) child + Turn-1 parent before transcript flush)
+  const rootParentId = 'v350_root_parent_0001';
+  const rootChildId = 'v350_root_child_0002';
+  const missingParentTr = join(FAKE_HOME, '.gemini', 'antigravity', 'brain', rootParentId, '.system_generated', 'logs', 'transcript.jsonl');
+  const childRole = classifyConversationRole(rootChildId, null, { rootConversationId: rootParentId });
+  assert.equal(childRole.role, 'child');
+  assert.equal(childRole.parentConvId, rootParentId);
+  assert.equal(childRole.reason, 'hook_root_conv_id');
+
+  const parentRole = classifyConversationRole(rootParentId, missingParentTr, { rootConversationId: rootParentId });
+  assert.equal(parentRole.role, 'parent', 'Turn-1 parent with matching rootConversationId must verify even before transcript flush');
+  assert.equal(parentRole.reason, 'hook_root_conv_id');
+
+  // Without rootConversationId, missing transcript must still fail safe as ambiguous (P1-01 preserved)
+  const ambRole = classifyConversationRole(rootParentId, missingParentTr);
+  assert.equal(ambRole.role, 'ambiguous');
+
+  // 3) Windows two-slash file:// drive URI fix (Antigravity v2.40.0 / v2.42.0)
+  assert.equal(inferProjectFromPath('file://C:/Users/alice/Projects/MyApp/src/index.ts'), 'MyApp');
+  assert.equal(inferProjectFromPath('file://c%3A/Users/alice/Projects/MyApp2/README.md'), 'MyApp2');
+  assert.equal(inferProjectFromPath('file:///C:/Users/alice/Projects/MyApp3/app.mjs'), 'MyApp3');
+
+  // 4) Customization Discovery Parity (~/.agents/skills, ~/.gemini/config/AGENTS.md, nested agent.md, workspace Agent Plugins 1.1.0 mcp.json + overlay)
+  const globalAgentsSkillDir = join(FAKE_HOME, '.agents', 'skills', 'cross-tool-demo');
+  mkdirSync(globalAgentsSkillDir, { recursive: true });
+  writeFileSync(join(globalAgentsSkillDir, 'SKILL.md'), '---\nname: cross-tool-demo\ndescription: Cross-tool skill\n---\nBody', 'utf8');
+  // Precedence check: ~/.gemini/config/skills wins over ~/.agents/skills for same name
+  const dupAgentsDir = join(FAKE_HOME, '.agents', 'skills', 'shared-skill');
+  const dupGeminiDir = join(FAKE_HOME, '.gemini', 'config', 'skills', 'shared-skill');
+  mkdirSync(dupAgentsDir, { recursive: true });
+  mkdirSync(dupGeminiDir, { recursive: true });
+  writeFileSync(join(dupAgentsDir, 'SKILL.md'), '---\nname: shared-skill\ndescription: Lower prio\n---\n', 'utf8');
+  writeFileSync(join(dupGeminiDir, 'SKILL.md'), '---\nname: shared-skill\ndescription: Higher prio\n---\n', 'utf8');
+  // Versioned skill package
+  const verSkillDir = join(FAKE_HOME, '.agents', 'skills', 'ver-pkg', '1.2.0');
+  mkdirSync(verSkillDir, { recursive: true });
+  writeFileSync(join(verSkillDir, 'SKILL.md'), '---\nname: ver-pkg\ndescription: Versioned skill\n---\n', 'utf8');
+  // Global config/AGENTS.md
+  mkdirSync(join(FAKE_HOME, '.gemini', 'config'), { recursive: true });
+  writeFileSync(join(FAKE_HOME, '.gemini', 'config', 'AGENTS.md'), '# Global config rules\n', 'utf8');
+
+  const wsDir = join(TEMP_DIR, 'v350-discovery-ws');
+  mkdirSync(join(wsDir, '.agents', 'agents', 'nested-reviewer'), { recursive: true });
+  writeFileSync(join(wsDir, '.agents', 'AGENTS.md'), '# Workspace .agents rules\n', 'utf8');
+  writeFileSync(join(wsDir, '.agents', 'agents', 'nested-reviewer', 'agent.md'), '---\nname: nested-reviewer\n---\nReview.', 'utf8');
+  // Workspace Agent Plugins 1.1.0 portable plugin with mcp.json + com.google.antigravity/mcp_config.json overlay
+  const wsPlugDir = join(wsDir, '.agents', 'plugins', 'portable-kit');
+  mkdirSync(join(wsPlugDir, '.antigravity-plugin'), { recursive: true });
+  mkdirSync(join(wsPlugDir, 'com.google.antigravity'), { recursive: true });
+  writeFileSync(join(wsPlugDir, '.antigravity-plugin', 'plugin.json'), JSON.stringify({
+    $schema: 'https://agent-plugins.org/schemas/1.1.0/plugin.schema.json',
+    name: 'portable-kit',
+    version: '1.0.0',
+  }), 'utf8');
+  writeFileSync(join(wsPlugDir, 'mcp.json'), JSON.stringify({
+    $schema: 'https://agent-plugins.org/schemas/1.1.0/mcp.schema.json',
+    mcpServers: {
+      activeSrv: { type: 'stdio', command: 'node', args: ['srv.mjs'] },
+      disabledByOverlay: { type: 'stdio', command: 'node', args: ['off.mjs'] },
+    },
+  }), 'utf8');
+  writeFileSync(join(wsPlugDir, 'com.google.antigravity', 'mcp_config.json'), JSON.stringify({
+    mcpServers: {
+      disabledByOverlay: { disabled: true },
+    },
+  }), 'utf8');
+
+  const envScan = analyzerMod.scanEnvironment([wsDir]);
+  assert.ok(envScan.skills.some((s) => s.name === 'cross-tool-demo'), 'Must discover ~/.agents/skills/');
+  assert.ok(envScan.skills.some((s) => s.name === 'ver-pkg'), 'Must discover versioned SemVer skill packages');
+  assert.equal(envScan.skills.filter((s) => s.name === 'shared-skill').length, 1, 'Must deduplicate skills across ~/.gemini/config/skills and ~/.agents/skills');
+  assert.ok(envScan.rules.some((r) => r.path.replace(/\\/g, '/').endsWith('/.gemini/config/AGENTS.md')), 'Must discover ~/.gemini/config/AGENTS.md');
+  assert.ok(envScan.rules.some((r) => r.path.replace(/\\/g, '/').endsWith('/.agents/AGENTS.md')), 'Must discover <ws>/.agents/AGENTS.md');
+  assert.ok(envScan.agents.some((a) => a.name === 'nested-reviewer'), 'Must discover agents/<name>/agent.md');
+  assert.ok(envScan.mcpServers.some((m) => m.name === 'portable-kit_activeSrv'), 'Must discover Agent Plugins 1.1.0 workspace mcp.json');
+  assert.ok(!envScan.mcpServers.some((m) => m.name === 'portable-kit_disabledByOverlay'), 'Must honor com.google.antigravity/mcp_config.json disabled overlay');
+
+  // 5) Swarm action='model' with name='all' & sharded base-name groups (Antigravity v2.42.0)
+  const swConvId = 'v350_swarm_model_0001';
+  const swTr = makeBrainLog(swConvId, [
+    { type: 'USER_INPUT', step_index: 0, created_at: '2026-12-19T02:00:00Z', content: '<USER_REQUEST>/swarm run</USER_REQUEST>' },
+    {
+      type: 'PLANNER_RESPONSE', step_index: 1, created_at: '2026-12-19T02:00:05Z', model: 'gemini-4-neon-xhigh',
+      input_tokens: 8000, cache_read_tokens: 0, output_tokens: 200,
+      tool_calls: [
+        { name: 'swarm', args: { action: '"add"', name: '"worker"', n: '2', model: '"Gemini 4 Hydrogen (High)"', brief: '"Audit"' } },
+      ],
+    },
+    {
+      type: 'PLANNER_RESPONSE', step_index: 2, created_at: '2026-12-19T02:00:10Z', model: 'gemini-4-neon-xhigh',
+      input_tokens: 2000, cache_read_tokens: 8000, output_tokens: 100,
+      tool_calls: [
+        { name: 'swarm', args: { action: '"model"', name: '"worker"', model: '"Gemini Helium (XHigh)"' } },
+      ],
+    },
+  ]);
+  const swData = analyzeConversation({ conversationId: swConvId, transcriptPath: swTr, includeRollingUsage: false, includeEnv: false, language: 'en' });
+  assert.equal(swData.squad.members.length, 2);
+  assert.ok(swData.squad.members.every((m) => m.model === 'Gemini Helium (XHigh)'), 'Sharded swarm group model switch must update all matching workers');
+
+  // 6) Forked conversation rolling-usage deduplication (Antigravity v2.39.0+) + rootConversationId parent-project attribution
+  // Run in isolated child process with clean FAKE_HOME so 8s brainDirsListCache & earlier test dirs never interfere
+  const forkHome = join(TEMP_DIR, 'v350-fork-home');
+  const forkBrain = join(forkHome, '.gemini', 'antigravity', 'brain');
+  const nowIso = new Date(Date.now() - 30_000).toISOString();
+  const afterIso = new Date(Date.now() - 10_000).toISOString();
+  const origForkId = 'v350_fork_orig_0001';
+  const branchForkId = 'v350_fork_branch_0002';
+  const childWorkId = 'v350_root_child_0003';
+  const writeForkLog = (id, rows) => {
+    const dir = join(forkBrain, id, '.system_generated', 'logs');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'transcript.jsonl'), rows.map((r) => JSON.stringify(r)).join('\n') + '\n', 'utf8');
+  };
+  writeForkLog(origForkId, [
+    { type: 'USER_INPUT', step_index: 0, created_at: nowIso, content: '<USER_REQUEST>Original thread</USER_REQUEST>' },
+    { type: 'PLANNER_RESPONSE', step_index: 1, created_at: nowIso, model: 'gemini-helium-high', input_tokens: 77777, cache_read_tokens: 0, output_tokens: 1111, tool_calls: [] },
+  ]);
+  writeForkLog(branchForkId, [
+    { type: 'USER_INPUT', step_index: 0, created_at: nowIso, content: '<USER_REQUEST>Original thread</USER_REQUEST>' },
+    { type: 'PLANNER_RESPONSE', step_index: 1, created_at: nowIso, model: 'gemini-helium-high', input_tokens: 77777, cache_read_tokens: 0, output_tokens: 1111, tool_calls: [] },
+    { type: 'SYSTEM_MESSAGE', step_index: 2, created_at: afterIso, content: 'Conversation Forked from original thread.' },
+    { type: 'PLANNER_RESPONSE', step_index: 3, created_at: afterIso, model: 'gemini-helium-high', input_tokens: 5555, cache_read_tokens: 77777, output_tokens: 222, tool_calls: [] },
+  ]);
+  writeForkLog(childWorkId, [
+    { type: 'PLANNER_RESPONSE', step_index: 0, created_at: afterIso, model: 'gemini-4-hydrogen-tiered-high', input_tokens: 4000, cache_read_tokens: 0, output_tokens: 500, tool_calls: [] },
+  ]);
+  const analyzerUrl = pathToFileURL(join(PLUGIN_DIR, 'lib', 'analyzer.mjs')).href;
+  const forkCheckRes = spawnSync(
+    process.execPath,
+    [
+      '--input-type=module',
+      '-e',
+      `const m = await import(${JSON.stringify(analyzerUrl)});
+       m.recordHookEvent({ conversationId: ${JSON.stringify(origForkId)}, workspacePaths: ['/tmp/HeliumProj'], hookEventName: 'SessionStart' }, { isChild: false, allowActiveUpdate: true });
+       m.recordHookEvent({ conversationId: ${JSON.stringify(childWorkId)}, hookEventName: 'PreInvocation' }, { isChild: true, parentConvId: ${JSON.stringify(origForkId)}, allowActiveUpdate: false });
+       const ru = m.computeRollingUsage('en');
+       console.log(JSON.stringify(ru.last5h));`,
+    ],
+    { encoding: 'utf8', env: baseChildEnv({ HOME: forkHome, USERPROFILE: forkHome }) },
+  );
+  assert.equal(forkCheckRes.status, 0, `Fork dedup probe failed: ${forkCheckRes.stderr}`);
+  const h5Fork = JSON.parse(forkCheckRes.stdout.trim());
+  const heliumBucket = h5Fork.byModel.find((b) => b.name === 'Gemini Helium (High)');
+  assert.ok(heliumBucket, 'Gemini Helium (High) must appear in 5h byModel');
+  assert.equal(
+    heliumBucket.activeTokens,
+    77777 + 1111 + 5555 + 222,
+    'Forked conversation must NOT double-count copied pre-fork turn tokens in 5h/7d usage',
+  );
+  const hydrogenBucket = h5Fork.byModel.find((b) => b.name === 'Gemini 4 Hydrogen (High)');
+  assert.ok(hydrogenBucket, 'gemini-4-hydrogen-tiered-high must normalize to Gemini 4 Hydrogen (High) in 5h byModel');
+  const projBucket = h5Fork.byProject.find((b) => b.name === 'HeliumProj');
+  assert.ok(projBucket && projBucket.activeTokens >= 77777 + 1111 + 4000 + 500, 'Child with hook parentConversationId must attribute tokens to parent project');
 });
 
 // Cleanup

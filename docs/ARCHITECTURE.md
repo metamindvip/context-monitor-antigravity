@@ -1,6 +1,6 @@
-# Architecture — Context Monitor Widget (`v3.4.2`)
+# Architecture — Context Monitor Widget (`v3.5.0`)
 
-This document describes the complete end-to-end architecture of **Context Monitor** (`v3.4.2`) by **Meta Mind** for **Google Antigravity App, Antigravity IDE, and Antigravity CLI** (Windows, macOS, and Linux).
+This document describes the complete end-to-end architecture of **Context Monitor** (`v3.5.0`) by **Meta Mind** for **Google Antigravity App, Antigravity IDE, and Antigravity CLI** (Windows, macOS, and Linux).
 
 ---
 
@@ -28,7 +28,7 @@ flowchart TB
     CFG["~/.gemini/config/config.json (read-only)"]
   end
 
-  subgraph Plugin["Context Monitor Plugin (v3.4.2)"]
+  subgraph Plugin["Context Monitor Plugin (v3.5.0)"]
     MCP["server/mcp-server.bundle.mjs\n(Long-lived stdio MCP Server · key: cm)"]
     HK["hooks/track-context.mjs\n(Short-lived Lifecycle Hook)"]
     AN["lib/analyzer.mjs\n(Incremental Parser + Locked State)"]

@@ -1,4 +1,4 @@
-# Context Monitor 詳細使用指南、運作原理與疑難排解（`v3.4.2`）
+# Context Monitor 詳細使用指南、運作原理與疑難排解（`v3.5.0`）
 
 [← 概覽與快速開始](./README.md) | [English Technical Guide](../HOW_IT_WORKS.md) | [Tiếng Việt](../vi/HUONG_DAN_CHI_TIET.md)
 
@@ -118,7 +118,7 @@ Context Monitor **不監聽網路封包**、**不介入 API 連線**，也**不�
 
 ### 4. 以 `+ → Context Monitor` 開啟面板時顯示了其他專案的對話
 - **原因：** 透過 `+` 手動開啟時，Antigravity 不會傳入 `conversationId`。
-- **解決方式：** 自 `v3.4.2` 起，系統會偵測無綁定啟動（`bindingSource: 'fallback'`），不會誤鎖至其他專案對話，而是自動切換為 `自動跟隨最新活躍對話` 並預載近期對話清單。您可直接於上方下拉選單點選目標對話，或在聊天室輸入 `/context` 立即鎖定。
+- **解決方式：** 自 `v3.5.0` 起，系統會偵測無綁定啟動（`bindingSource: 'fallback'`），不會誤鎖至其他專案對話，而是自動切換為 `自動跟隨最新活躍對話` 並預載近期對話清單。您可直接於上方下拉選單點選目標對話，或在聊天室輸入 `/context` 立即鎖定。
 
 ### 5. 送出新對話第 1 輪時視窗最小化，面板未能自動開啟
 - **原因：** Antigravity 視窗最小化至工作列或 Dock 期間，宿主會略過自動開啟側邊面板的請求。

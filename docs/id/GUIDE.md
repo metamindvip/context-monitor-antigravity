@@ -1,4 +1,4 @@
-# Panduan Lengkap, Cara Kerja & Pemecahan Masalah — Context Monitor (`v3.4.2`)
+# Panduan Lengkap, Cara Kerja & Pemecahan Masalah — Context Monitor (`v3.5.0`)
 
 [← Ringkasan & Mulai Cepat (Bahasa Indonesia)](./README.md) | [English Technical Guide](../HOW_IT_WORKS.md) | [Tiếng Việt](../vi/HUONG_DAN_CHI_TIET.md)
 
@@ -118,7 +118,7 @@ Seluruh 15 paket bahasa berada dalam satu modul ESM tanpa dependensi eksternal (
 - **Langkah 3 (instalasi `.vsix` manual):** Buka **Extensions → `...` → Install from VSIX...**, pilih `ide-extension/dist/context-monitor-ide.vsix`, lalu jalankan **Developer: Reload Window**.
 
 ### 4. Membuka kembali panel lewat `+ → Context Monitor` menampilkan chat proyek lain
-- Ketika dibuka dari tombol **`+`**, Antigravity memanggil alat tanpa meneruskan `conversationId`. Mulai `v3.4.2`, server menandai sesi tersebut sebagai `bindingSource: 'fallback'`. Alih-alih mengunci secara keliru ke proyek lain, widget beralih ke mode `Ikuti otomatis chat terbaru`, memuat daftar chat terbaru, dan menampilkan petunjuk singkat agar Anda memilih chat yang tepat dalam 1 klik (atau mengetik `/context` di chat Anda untuk mengunci langsung).
+- Ketika dibuka dari tombol **`+`**, Antigravity memanggil alat tanpa meneruskan `conversationId`. Mulai `v3.5.0`, server menandai sesi tersebut sebagai `bindingSource: 'fallback'`. Alih-alih mengunci secara keliru ke proyek lain, widget beralih ke mode `Ikuti otomatis chat terbaru`, memuat daftar chat terbaru, dan menampilkan petunjuk singkat agar Anda memilih chat yang tepat dalam 1 klik (atau mengetik `/context` di chat Anda untuk mengunci langsung).
 
 ### 5. Chat baru tidak membuka Side Panel otomatis saat jendela Antigravity diminimalkan
 - Host Antigravity mengabaikan permintaan buka `aux_pane` ketika jendela sedang diminimalkan ke taskbar/Dock.
