@@ -1,4 +1,4 @@
-# Context Monitor Widget — Antigravity (`v3.5.1`) — Meta Mind
+# Context Monitor Widget — Antigravity (`v3.6.0`) — Meta Mind
 
 This repository is the **clean, isolated development workspace** for the **Context Monitor** global plugin for **Google Antigravity** (Windows, macOS, and Linux).
 
@@ -52,6 +52,7 @@ When opening a new chat in this workspace, read this file first — it gives you
 | `plugin/scripts/build-ui.mjs` | Bundles `ui-src/app.ts` via `esbuild` into single-file `plugin/server/ui.html` (escapes `</script`, asserts placeholder & exact 1 closing script tag). |
 | `plugin/skills/context/SKILL.md` | Slash command `/context` skill definition installed with the plugin. |
 | `plugin/lib/i18n.mjs` | Zero-dependency 15-language dictionary (`EN`, `VI`, `ID`, `DE`, `ES`, `FR`, `IT`, `PL`, `PT`, `HI`, `TH`, `JA`, `ZH-CN`, `ZH-TW`, `KO`), locale normalization, and `K/M/B` vs `N/Tr/Tỷ` formatters. |
+| `plugin/lib/updater.mjs` | Zero-dependency GitHub release checker (24h cached, read-only, Marketplace-safe) + pure-Node Zip-Slip/symlink-safe `.tar.gz` verified 1-click updater + loopback MCP reload helper. |
 | `plugin/cli.mjs` | Zero-dependency cross-platform Terminal CLI (`--watch`, `--oneline`, `--list`, `--json`, `--lang`) sharing 100% of `analyzer.mjs` & `i18n.mjs`. |
 | `ide-extension/` | Native Antigravity IDE extension (`extension.cjs`, `.vsix`, always-on Status Bar + Sidebar Webview sharing `ui.html` & unified state `prefs.json`). |
 | `plugin/plugin.json`, `package.json`, `mcp_config.json`, `hooks.json` | Plugin manifest, npm deps, MCP server config, hook bindings. |
@@ -62,7 +63,7 @@ When opening a new chat in this workspace, read this file first — it gives you
 - **Full Technical Architecture & Diagrams:** [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 - **Exact Data Contracts & Schemas:** [docs/DATA_CONTRACTS.md](docs/DATA_CONTRACTS.md)
 - **Platform Boundaries & Solved Anti-Patterns (READ BEFORE DESIGNING NEW FEATURES!):** [docs/PLATFORM_BOUNDARIES.md](docs/PLATFORM_BOUNDARIES.md)
-- **Version History (`v1.0.0` → `v3.5.1`):** [docs/CHANGELOG.md](docs/CHANGELOG.md)
+- **Version History (`v1.0.0` → `v3.6.0`):** [docs/CHANGELOG.md](docs/CHANGELOG.md)
 - **Troubleshooting & Marketplace Readiness:** [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md), [docs/MARKETPLACE_READINESS.md](docs/MARKETPLACE_READINESS.md)
 - **Workspace Rules (auto-loaded):** [.agents/rules/context-monitor-dev-rules.md](.agents/rules/context-monitor-dev-rules.md)
 - **Project Skills:**

@@ -205,10 +205,27 @@ interface OrchestratorState {
   displayName: string;
 }
 
+interface UpdateInfo {
+  currentVersion: string;
+  latestVersion: string | null;
+  updateAvailable: boolean;
+  dismissed: boolean;
+  dismissedVersion?: string | null;
+  justUpdatedTo: string | null;
+  note: string;
+  releaseUrl: string;
+  checkedAtMs: number;
+  installOrigin: string;
+  canSelfUpdate: boolean;
+  autoCheckEnabled: boolean;
+  fallbackCommand: string;
+}
+
 interface ContextPayload {
   ok: boolean;
   minimal?: boolean;
   bindingSource?: 'explicit' | 'fallback';
+  updateInfo?: UpdateInfo;
   hasData: boolean;
   language?: string;
   hostName?: string;
@@ -224,6 +241,7 @@ interface ContextPayload {
     thresholdAction: 'auto_compact' | 'pause_at_limit' | 'warn_only';
     inlineBarMode: 'turn' | 'step' | 'off';
     autoOpenOnNewChat?: boolean;
+    autoCheckUpdates?: boolean | null;
     language?: string;
     hostLocale?: string;
     resolvedLanguage?: string;
@@ -296,7 +314,7 @@ const POLL_FOCUSED_MS = 2000;
 const POLL_UNFOCUSED_MS = 8000;
 const SAFE_HEX_RE = /^#[0-9a-fA-F]{3,8}$/;
 const VALID_SQUAD_STATUSES = new Set<SquadStatus>(['working', 'waiting', 'done', 'killed']);
-const GLOBAL_ONLY_PREF_KEYS = new Set(['autoOpenOnNewChat', 'language', 'hostLocale']);
+const GLOBAL_ONLY_PREF_KEYS = new Set(['autoOpenOnNewChat', 'autoCheckUpdates', 'language', 'hostLocale']);
 const IS_MAC = /mac|iphone|ipad/i.test(
   (navigator as Navigator & { userAgentData?: { platform?: string } }).userAgentData?.platform ||
     navigator.platform ||
@@ -490,7 +508,7 @@ function createVsCodeHostClient(api: VsCodeApi): HostClient {
 
 const app: HostClient = vscodeApi
   ? createVsCodeHostClient(vscodeApi)
-  : (new App({ name: 'Context Monitor', version: '3.5.1' }, {}) as unknown as HostClient);
+  : (new App({ name: 'Context Monitor', version: '3.6.0' }, {}) as unknown as HostClient);
 
 let latestData: ContextPayload | null = null;
 // Per-window isolation:
@@ -544,6 +562,9 @@ let recentFetchInFlight = false;
 
 // Diffing & interaction guards
 let lastRenderFp = '';
+let updateBusy: 'checking' | 'applying' | null = null;
+let updateApplyFailed = false;
+let localUpdateOverride: UpdateInfo | null = null;
 let isPointerDown = false;
 let pendingRenderData: ContextPayload | null = null;
 let interactionGuardsInstalled = false;
@@ -988,6 +1009,9 @@ function computeRootFingerprint(data: ContextPayload): string {
     boundConvId,
     activeLang,
     hostLocale,
+    updateBusy,
+    updateApplyFailed,
+    localUpdateOverride,
   };
 
   return JSON.stringify([normalized, localUiState]);
@@ -1125,6 +1149,58 @@ function buildQuickReportText(data: ContextPayload): string {
     );
   }
   return lines.join('\n');
+}
+
+function resolveEffectiveUpdateInfo(data: ContextPayload): UpdateInfo | null {
+  if (localUpdateOverride) return localUpdateOverride;
+  return data.updateInfo || null;
+}
+
+function buildUpdateBannerHtml(data: ContextPayload): string {
+  const upd = resolveEffectiveUpdateInfo(data);
+  if (!upd) return '';
+
+  if (upd.justUpdatedTo) {
+    const doneHint = vscodeApi ? tr('updateBannerDoneIdeHint') : tr('updateBannerDoneHint');
+    return `
+      <div class="update-banner done" id="update-banner" role="status">
+        <div class="update-banner-head">
+          <span class="update-banner-title">✅ ${esc(tr('updateBannerDoneTitle', { version: upd.justUpdatedTo }))}</span>
+        </div>
+        <div class="update-banner-note">${esc(doneHint)}</div>
+      </div>
+    `;
+  }
+
+  if (!upd.updateAvailable || upd.dismissed || !upd.latestVersion) return '';
+
+  const isApplying = updateBusy === 'applying';
+  const showApplyBtn = upd.canSelfUpdate;
+  const showCopyBtn = !upd.canSelfUpdate || updateApplyFailed;
+
+  return `
+    <div class="update-banner" id="update-banner" role="status">
+      <div class="update-banner-head">
+        <span class="update-banner-title">✨ ${esc(tr('updateBannerTitle', { latest: upd.latestVersion }))}</span>
+        <span class="update-banner-ver">${esc(tr('updateBannerCurrent', { current: upd.currentVersion }))}</span>
+      </div>
+      ${upd.note ? `<div class="update-banner-note">${esc(upd.note)}</div>` : ''}
+      <div class="update-banner-actions">
+        ${
+          showApplyBtn
+            ? `<button type="button" class="btn-update-primary" id="btn-update-now" ${isApplying ? 'disabled' : ''}>${esc(isApplying ? tr('updateBtnUpdating') : tr('updateBtnNow'))}</button>`
+            : ''
+        }
+        ${
+          showCopyBtn
+            ? `<button type="button" class="btn-ghost" id="btn-update-copy-cmd" title="${esc(upd.fallbackCommand)}">${esc(tr('updateBtnCopyCmd'))}</button>`
+            : ''
+        }
+        <button type="button" class="btn-ghost" id="btn-update-notes">${esc(tr('updateBtnNotes'))}</button>
+        <button type="button" class="btn-ghost" id="btn-update-dismiss" ${isApplying ? 'disabled' : ''}>${esc(tr('updateBtnDismiss'))}</button>
+      </div>
+    </div>
+  `;
 }
 
 function buildStatusBannerHtml(data: ContextPayload): string {
@@ -1970,6 +2046,12 @@ function render(data: ContextPayload, opts: { force?: boolean; restoreFocusId?: 
       })
     : tr('cpNone');
   const bannerHtml = buildStatusBannerHtml(data);
+  const updateBannerHtml = buildUpdateBannerHtml(data);
+  const effectiveUpdate = resolveEffectiveUpdateInfo(data);
+  const autoCheckUpdatesEnabled =
+    effectiveUpdate !== null
+      ? Boolean(effectiveUpdate.autoCheckEnabled)
+      : data.prefs?.autoCheckUpdates !== false;
   const orchestratorHtml = buildOrchestratorHtml(data);
   const rollingUsageHtml = buildRollingUsageHtml(data);
   const forecastHtml = buildForecastHtml(data);
@@ -2099,6 +2181,8 @@ function render(data: ContextPayload, opts: { force?: boolean; restoreFocusId?: 
         </div>
       </div>
 
+      ${updateBannerHtml}
+
       <div class="env-row">
         <div class="env-left">
           <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M2 20h20"/></svg>
@@ -2154,6 +2238,20 @@ function render(data: ContextPayload, opts: { force?: boolean; restoreFocusId?: 
           ${appOnlyBadgeHtml}
           <label class="switch" title="${esc(autoOpenToggleTipText)}">
             <input type="checkbox" id="toggle-auto-open" ${autoOpenEnabled ? 'checked' : ''} />
+            <span class="slider"></span>
+          </label>
+        </div>
+      </div>
+
+      <div class="env-row">
+        <div class="env-left">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+          <span class="env-label" title="${esc(tr('updateAutoCheckTip'))}">${esc(tr('updateAutoCheckLabel'))} <span class="env-sub">${esc(tr('updateAutoCheckSub'))}</span></span>
+        </div>
+        <div class="env-right">
+          <button type="button" class="btn-ghost" id="btn-check-update" ${updateBusy ? 'disabled' : ''} title="${esc(tr('updateCheckNowTip'))}">${esc(updateBusy === 'checking' ? '...' : tr('updateCheckNowBtn'))}</button>
+          <label class="switch" title="${esc(tr('updateAutoCheckTip'))}">
+            <input type="checkbox" id="toggle-auto-update" ${autoCheckUpdatesEnabled ? 'checked' : ''} />
             <span class="slider"></span>
           </label>
         </div>
@@ -2292,6 +2390,8 @@ function render(data: ContextPayload, opts: { force?: boolean; restoreFocusId?: 
         <span aria-hidden="true">·</span>
         <button type="button" class="footer-brand-link" id="btn-brand-email" title="Copy contact@metamind.vip">contact@metamind.vip</button>
         <span aria-hidden="true">·</span>
+        <span>v${esc(effectiveUpdate?.currentVersion || '3.6.0')}</span>
+        <span aria-hidden="true">·</span>
         <span>Non-Commercial</span>
       </div>
     </div>
@@ -2398,6 +2498,7 @@ function render(data: ContextPayload, opts: { force?: boolean; restoreFocusId?: 
       closeLangMenuIfOpen(true);
       const prevLang = activeLang;
       const nextResolved = resolveLanguage(chosen, hostLocale || latestData?.prefs?.hostLocale || '');
+      localUpdateOverride = null;
       const ok = await updatePrefs(
         {
           language: chosen,
@@ -2600,6 +2701,128 @@ function render(data: ContextPayload, opts: { force?: boolean; restoreFocusId?: 
     const ok = await updatePrefs({ autoOpenOnNewChat: checked }, false);
     if (ok) {
       showToast('ok', checked ? tr('toastAutoOpenOn') : tr('toastAutoOpenOff'), 3600);
+    }
+  });
+
+  document.getElementById('toggle-auto-update')?.addEventListener('change', async (ev) => {
+    const checked = (ev.target as HTMLInputElement).checked;
+    localUpdateOverride = null;
+    const ok = await updatePrefs({ autoCheckUpdates: checked }, false);
+    if (ok) {
+      showToast('ok', checked ? tr('toastUpdateAutoOn') : tr('toastUpdateAutoOff'), 3600);
+    }
+  });
+
+  document.getElementById('btn-check-update')?.addEventListener('click', async () => {
+    if (updateBusy) return;
+    updateBusy = 'checking';
+    updateApplyFailed = false;
+    if (latestData) render(latestData, { force: true });
+    try {
+      const res = await app.callServerTool({
+        name: 'app_manage_update',
+        arguments: { action: 'check', language: activeLang },
+      });
+      const sc = (res as { structuredContent?: { ok?: boolean; status?: UpdateInfo } })?.structuredContent;
+      if (sc?.status) {
+        localUpdateOverride = sc.status;
+      }
+      if (sc?.ok && sc.status) {
+        if (sc.status.updateAvailable && sc.status.latestVersion) {
+          // Unhide if user clicked Check manually and found a newer version
+          localUpdateOverride = { ...sc.status, dismissed: false };
+          showToast('ok', tr('toastUpdateFound', { latest: sc.status.latestVersion }), 5000);
+        } else {
+          showToast('ok', tr('toastUpdateUpToDate', { version: sc.status.currentVersion }), 4000);
+        }
+      } else {
+        showToast('warn', tr('toastUpdateCheckFail'), 5000);
+      }
+    } catch {
+      showToast('warn', tr('toastUpdateCheckFail'), 5000);
+    } finally {
+      updateBusy = null;
+      if (latestData) render(latestData, { force: true });
+    }
+  });
+
+  document.getElementById('btn-update-now')?.addEventListener('click', async () => {
+    if (updateBusy) return;
+    updateBusy = 'applying';
+    updateApplyFailed = false;
+    if (latestData) render(latestData, { force: true });
+    try {
+      const res = await app.callServerTool({
+        name: 'app_manage_update',
+        arguments: { action: 'apply', language: activeLang },
+      });
+      const sc = (res as {
+        structuredContent?: {
+          ok?: boolean;
+          alreadyUpToDate?: boolean;
+          updatedTo?: string;
+          status?: UpdateInfo;
+        };
+      })?.structuredContent;
+      if (sc?.status) {
+        localUpdateOverride = sc.status;
+      }
+      if (sc?.ok) {
+        if (sc.alreadyUpToDate) {
+          showToast('ok', tr('toastUpdateUpToDate', { version: sc.updatedTo || sc.status?.currentVersion || '' }), 4000);
+        } else {
+          const ver = sc.updatedTo || sc.status?.justUpdatedTo || sc.status?.latestVersion || '';
+          showToast('ok', vscodeApi ? tr('toastUpdateDoneIde', { version: ver }) : tr('toastUpdateDone', { version: ver }), 9000);
+        }
+      } else {
+        updateApplyFailed = true;
+        showToast('danger', tr('toastUpdateFail'), 7000);
+      }
+    } catch {
+      updateApplyFailed = true;
+      showToast('danger', tr('toastUpdateFail'), 7000);
+    } finally {
+      updateBusy = null;
+      if (latestData) render(latestData, { force: true });
+    }
+  });
+
+  document.getElementById('btn-update-copy-cmd')?.addEventListener('click', async () => {
+    const upd = latestData ? resolveEffectiveUpdateInfo(latestData) : null;
+    const cmd = upd?.fallbackCommand || 'node ~/.gemini/config/plugins/context-monitor/cli.mjs --update';
+    const ok = await copyTextReliable(cmd);
+    if (ok) {
+      showToast('ok', tr('toastUpdateCmdCopied'), 5000);
+    } else {
+      showToast('warn', tr('toastCopyFail'), 4000);
+    }
+  });
+
+  document.getElementById('btn-update-notes')?.addEventListener('click', () => {
+    const upd = latestData ? resolveEffectiveUpdateInfo(latestData) : null;
+    const url = upd?.releaseUrl || 'https://github.com/metamindvip/context-monitor-antigravity/releases';
+    void app.openLink?.({ url }).catch(() => {});
+  });
+
+  document.getElementById('btn-update-dismiss')?.addEventListener('click', async () => {
+    const upd = latestData ? resolveEffectiveUpdateInfo(latestData) : null;
+    const ver = upd?.latestVersion || '';
+    if (!ver) return;
+    if (upd) {
+      localUpdateOverride = { ...upd, dismissed: true, dismissedVersion: ver };
+      if (latestData) render(latestData, { force: true });
+    }
+    try {
+      const res = await app.callServerTool({
+        name: 'app_manage_update',
+        arguments: { action: 'dismiss', version: ver, language: activeLang },
+      });
+      const sc = (res as { structuredContent?: { status?: UpdateInfo } })?.structuredContent;
+      if (sc?.status) {
+        localUpdateOverride = sc.status;
+      }
+    } catch {
+      // keep locally hidden in current session
     }
   });
 

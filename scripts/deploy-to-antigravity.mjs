@@ -110,7 +110,7 @@ if (dryRun) {
 }
 
 // 1. Syntax check all runtime JS modules
-for (const rel of ['lib/i18n.mjs', 'lib/analyzer.mjs', 'hooks/track-context.mjs', 'cli.mjs', 'server/mcp-server.mjs', 'scripts/build-ui.mjs', 'scripts/build-server.mjs']) {
+for (const rel of ['lib/i18n.mjs', 'lib/analyzer.mjs', 'lib/updater.mjs', 'hooks/track-context.mjs', 'cli.mjs', 'server/mcp-server.mjs', 'scripts/build-ui.mjs', 'scripts/build-server.mjs']) {
   runOrFail(process.execPath, ['--check', join(DEV_PLUGIN, rel)], DEV_PLUGIN, `node --check ${rel}`);
 }
 for (const repoRel of [

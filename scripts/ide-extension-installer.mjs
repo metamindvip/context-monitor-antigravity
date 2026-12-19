@@ -46,6 +46,7 @@ export const REQUIRED_RUNTIME_FILES = [
   'cli.mjs',
   'lib/i18n.mjs',
   'lib/analyzer.mjs',
+  'lib/updater.mjs',
   'server/mcp-server.bundle.mjs',
   'server/ui.html',
   'skills/context/SKILL.md',
@@ -53,6 +54,7 @@ export const REQUIRED_RUNTIME_FILES = [
 export const EXPECTED_TEXT_TOOLS = ['open_context_monitor'];
 export const EXPECTED_UI_TOOLS = [
   'app_get_context_state',
+  'app_manage_update',
   'app_reset_guard',
   'app_set_compact_continue',
   'app_update_prefs',

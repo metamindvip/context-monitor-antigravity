@@ -31,6 +31,14 @@ import {
   setPendingCompactContinue,
   t,
 } from '../lib/analyzer.mjs';
+import {
+  applyUpdateNow,
+  checkForUpdatesNow,
+  dismissUpdateVersion,
+  getCachedUpdateStatus,
+  maybeRefreshUpdateCheckInBackground,
+  schedulePostResponseMcpRefresh,
+} from '../lib/updater.mjs';
 
 const _nodeMajor = Number((process.versions?.node || '0').split('.')[0]);
 if (!Number.isFinite(_nodeMajor) || _nodeMajor < 18) {
@@ -201,7 +209,7 @@ function buildTextSummary(data) {
 
 const server = new McpServer({
   name: 'context-monitor',
-  version: '3.5.1',
+  version: '3.6.0',
 });
 
 function clientSupportsMcpApps() {
@@ -355,11 +363,17 @@ const appGetStateTool = registerAppTool(
         includeEnv: true,
         includeRecent: args?.includeRecent === true,
       });
+      maybeRefreshUpdateCheckInBackground({ prefs: data.prefs });
+      const updateInfo = getCachedUpdateStatus({
+        lang: data.language || 'en',
+        prefs: data.prefs,
+      });
       return {
         content: [{ type: 'text', text: 'ok' }],
         structuredContent: {
           ...sanitizeAnalysisOutput(data, { surface: 'app' }),
           bindingSource,
+          updateInfo,
         },
       };
     } catch (err) {
@@ -379,6 +393,7 @@ const appUpdatePrefsTool = registerAppTool(
       thresholdAction: z.enum(['auto_compact', 'pause_at_limit', 'warn_only']).optional(),
       inlineBarMode: z.enum(['turn', 'step', 'off']).optional(),
       autoOpenOnNewChat: z.boolean().optional(),
+      autoCheckUpdates: z.boolean().nullable().optional(),
       language: z.enum(ALLOWED_PREF_LANGUAGES).optional(),
       hostLocale: z.string().max(32).optional(),
       conversationId: z.string().nullable().optional(),
@@ -409,6 +424,9 @@ const appUpdatePrefsTool = registerAppTool(
           ...(args && typeof args.autoOpenOnNewChat === 'boolean'
             ? { autoOpenOnNewChat: args.autoOpenOnNewChat }
             : {}),
+          ...(args && (typeof args.autoCheckUpdates === 'boolean' || args.autoCheckUpdates === null)
+            ? { autoCheckUpdates: args.autoCheckUpdates }
+            : {}),
           ...(args && typeof args.language === 'string' ? { language: args.language } : {}),
           ...(args && typeof args.hostLocale === 'string' ? { hostLocale: args.hostLocale } : {}),
         },
@@ -423,11 +441,16 @@ const appUpdatePrefsTool = registerAppTool(
         includeEnv: true,
         includeRecent: false,
       });
+      const updateInfo = getCachedUpdateStatus({
+        lang: data.language || 'en',
+        prefs: data.prefs,
+      });
       return {
         content: [{ type: 'text', text: 'saved' }],
         structuredContent: {
           ...sanitizeAnalysisOutput(data, { surface: 'app' }),
           bindingSource,
+          updateInfo,
         },
       };
     } catch (err) {
@@ -526,7 +549,78 @@ const appSetCompactContinueTool = registerAppTool(
   },
 );
 
-const APP_ONLY_TOOLS = [appGetStateTool, appUpdatePrefsTool, appResetGuardTool, appSetCompactContinueTool];
+const appManageUpdateTool = registerAppTool(
+  server,
+  'app_manage_update',
+  {
+    title: 'Check, dismiss, or apply Context Monitor updates',
+    description:
+      'Check GitHub for newer releases, dismiss an update notice, or run verified 1-click update on GitHub installs (MCP Apps UI only).',
+    inputSchema: {
+      action: z.enum(['status', 'check', 'apply', 'dismiss']),
+      version: z.string().max(32).optional(),
+      language: z.enum(ALLOWED_PREF_LANGUAGES).optional(),
+    },
+    _meta: {
+      ui: {
+        visibility: ['app'],
+      },
+    },
+  },
+  async (args = {}) => {
+    if (!clientSupportsMcpApps()) {
+      return errorToolResponse(
+        'app_manage_update requires an MCP Apps UI-capable client and is disabled for text-only clients.',
+      );
+    }
+    try {
+      const lang = typeof args?.language === 'string' ? args.language : 'en';
+      if (args.action === 'status') {
+        const status = getCachedUpdateStatus({ lang });
+        return {
+          content: [{ type: 'text', text: 'ok' }],
+          structuredContent: { ok: true, status },
+        };
+      }
+      if (args.action === 'dismiss') {
+        const ok = dismissUpdateVersion(args?.version || '');
+        const status = getCachedUpdateStatus({ lang });
+        return {
+          content: [{ type: 'text', text: ok ? 'dismissed' : 'ignored' }],
+          structuredContent: { ok, status },
+        };
+      }
+      if (args.action === 'check') {
+        const res = await checkForUpdatesNow({ lang, force: false });
+        return {
+          content: [{ type: 'text', text: res.ok ? 'checked' : 'error' }],
+          structuredContent: res,
+        };
+      }
+      if (args.action === 'apply') {
+        const res = await applyUpdateNow({ lang, skipRefresh: true });
+        if (res.ok && !res.alreadyUpToDate) {
+          schedulePostResponseMcpRefresh(600);
+        }
+        return {
+          content: [{ type: 'text', text: res.ok ? 'updated' : 'error' }],
+          structuredContent: res,
+        };
+      }
+      return errorToolResponse('Unsupported update action.');
+    } catch (err) {
+      return errorToolResponse(`Update action failed: ${err?.message || String(err)}`);
+    }
+  },
+);
+
+const APP_ONLY_TOOLS = [
+  appGetStateTool,
+  appUpdatePrefsTool,
+  appResetGuardTool,
+  appSetCompactContinueTool,
+  appManageUpdateTool,
+];
 
 function syncAppToolsForClient() {
   const allowUi = clientSupportsMcpApps();

@@ -19,6 +19,7 @@ import {
   sanitizeAnalysisOutput,
   t,
 } from './lib/analyzer.mjs';
+import { applyUpdateNow, checkForUpdatesNow, getCachedUpdateStatus } from './lib/updater.mjs';
 
 const _nodeMajor = Number((process.versions?.node || '0').split('.')[0]);
 if (!Number.isFinite(_nodeMajor) || _nodeMajor < 18) {
@@ -29,8 +30,8 @@ if (!Number.isFinite(_nodeMajor) || _nodeMajor < 18) {
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const pkgPath = join(__dirname, 'plugin.json');
 const VERSION = existsSync(pkgPath)
-  ? JSON.parse(readFileSync(pkgPath, 'utf8')).version || '3.5.1'
-  : '3.5.1';
+  ? JSON.parse(readFileSync(pkgPath, 'utf8')).version || '3.6.0'
+  : '3.6.0';
 
 // Strip ANSI escape sequences and C0/C1 control characters before printing untrusted text to terminal
 function sanitizeTerminalText(raw) {
@@ -51,6 +52,8 @@ function parseArgs(argv) {
     list: false,
     json: false,
     oneline: false,
+    checkUpdate: false,
+    applyUpdate: false,
     noColor: Boolean(process.env.NO_COLOR) || !process.stdout.isTTY,
     help: false,
   };
@@ -67,6 +70,10 @@ function parseArgs(argv) {
       opts.json = true;
     } else if (a === '--oneline') {
       opts.oneline = true;
+    } else if (a === '--check-update') {
+      opts.checkUpdate = true;
+    } else if (a === '--update') {
+      opts.applyUpdate = true;
     } else if (a === '--no-color') {
       opts.noColor = true;
     } else if (a === '--interval' || a.startsWith('--interval=')) {
@@ -138,6 +145,8 @@ Options:
   --conv <id>          Inspect a specific conversation ID
   --lang <code>        Override language (auto, en, vi, ja, ko, zh-CN, zh-TW, de, fr, es, ...)
   --json               Output sanitized structured JSON snapshot (0 tokens)
+  --check-update       Check GitHub now for a newer Context Monitor version
+  --update             Download, verify, and apply the latest GitHub update
   --no-color           Disable ANSI colors (also honors NO_COLOR)
   -h, --help           Show this help message`);
 }
@@ -232,6 +241,14 @@ function renderDashboard(data, lang, opts, c) {
   }
 
   lines.push(rule);
+  const cachedUpd = getCachedUpdateStatus({ lang });
+  if (cachedUpd.updateAvailable && !cachedUpd.dismissed && cachedUpd.latestVersion) {
+    lines.push(
+      c.cyan(
+        `✨ ${t(lang, 'updateBannerTitle', { latest: cachedUpd.latestVersion })} (${t(lang, 'updateBannerCurrent', { current: cachedUpd.currentVersion })}) · ${cachedUpd.canSelfUpdate ? cachedUpd.fallbackCommand : cachedUpd.releaseUrl}`,
+      ),
+    );
+  }
   const footNote = opts.watch
     ? `Live every ${opts.intervalSec}s · Ctrl+C · © 2026 Meta Mind (https://metamind.vip)`
     : `© 2026 Meta Mind · David Pham · https://metamind.vip · Non-Commercial`;
@@ -246,6 +263,51 @@ if (opts.help) {
 }
 
 const c = makeColors(!opts.noColor);
+
+if (opts.checkUpdate || opts.applyUpdate) {
+  const lang = resolveCliLanguage(opts, null);
+  if (opts.checkUpdate) {
+    const res = await checkForUpdatesNow({ lang, force: true });
+    if (opts.json) {
+      console.log(JSON.stringify(res, null, 2));
+      process.exit(res.ok ? 0 : 1);
+    }
+    if (!res.ok) {
+      console.error(c.red(t(lang, 'toastUpdateCheckFail')));
+      process.exit(1);
+    }
+    const st = res.status;
+    if (st.updateAvailable && st.latestVersion) {
+      console.log(c.green(`✨ ${t(lang, 'updateBannerTitle', { latest: st.latestVersion })} (${t(lang, 'updateBannerCurrent', { current: st.currentVersion })})`));
+      if (st.note) console.log(`   ${sanitizeTerminalText(st.note)}`);
+      console.log(`   ${st.releaseUrl}`);
+      if (st.canSelfUpdate) console.log(`   ${c.cyan(st.fallbackCommand)}`);
+    } else {
+      console.log(c.green(t(lang, 'toastUpdateUpToDate', { version: st.currentVersion })));
+    }
+    process.exit(0);
+  }
+
+  if (opts.applyUpdate) {
+    console.log(c.cyan(t(lang, 'updateBtnUpdating')));
+    const res = await applyUpdateNow({ lang, skipRefresh: false });
+    if (opts.json) {
+      console.log(JSON.stringify(res, null, 2));
+      process.exit(res.ok ? 0 : 1);
+    }
+    if (!res.ok) {
+      console.error(c.red(t(lang, 'toastUpdateFail')));
+      if (res.error) console.error(c.dim(sanitizeTerminalText(res.error)));
+      process.exit(1);
+    }
+    if (res.alreadyUpToDate) {
+      console.log(c.green(t(lang, 'toastUpdateUpToDate', { version: res.updatedTo })));
+    } else {
+      console.log(c.green(`✅ ${t(lang, 'toastUpdateDone', { version: res.updatedTo })}`));
+    }
+    process.exit(0);
+  }
+}
 
 if (opts.list) {
   const lang = resolveCliLanguage(opts, null);

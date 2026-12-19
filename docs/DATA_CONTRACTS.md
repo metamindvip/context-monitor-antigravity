@@ -1,4 +1,4 @@
-# Data contracts and schemas — Context Monitor (`v3.5.1`)
+# Data contracts and schemas — Context Monitor (`v3.6.0`)
 
 Authoritative specification of all internal payloads, MCP interfaces, hook protocols, and persistent state files.
 
@@ -227,7 +227,7 @@ analyzeConversation({
 
 ## 2. MCP server interface (`plugin/server/mcp-server.mjs` → bundled `mcp-server.bundle.mjs`)
 
-- **Server identity:** `name: 'context-monitor'`, `version: '3.5.1'`, MCP server key `'cm'` (namespaced server: `context-monitor_cm`, tool prefix `mcp_context-monitor_cm_` = 23 chars, passes `agy plugin validate --strict`), transport: `StdioServerTransport`.
+- **Server identity:** `name: 'context-monitor'`, `version: '3.6.0'`, MCP server key `'cm'` (namespaced server: `context-monitor_cm`, tool prefix `mcp_context-monitor_cm_` = 23 chars, passes `agy plugin validate --strict`), transport: `StdioServerTransport`.
 - **UI Resource:** `ui://context-monitor/panel.html` (`RESOURCE_MIME_TYPE`, `_meta.ui: { prefersBorder: false, csp: { connectDomains: [], resourceDomains: [], frameDomains: [], baseUriDomains: [] } }`), reads `plugin/server/ui.html` (or `process.env.CONTEXT_MONITOR_UI_HTML`). On read failure returns a fixed static HTML error page (no `err.message` interpolation).
 - **SEP-1865 Capability Gating:** Inspects `getUiCapability(server.server.getClientCapabilities())`. Text-only clients (e.g. Antigravity CLI) see ONLY read-only `open_context_monitor` in `tools/list`, and calls to `app_get_context_state`, `app_update_prefs`, or `app_reset_guard` are rejected with `isError: true`.
 
@@ -237,8 +237,10 @@ analyzeConversation({
 | `app_get_context_state` | App-only (`visibility: ['app']`, requires MCP Apps capability) | `conversationId?` (nullable, `CONV_ID_RE`), `surface?` (`aux_pane` \| `global` \| `ide_sidebar`), `includeRecent?` (bool, default `false`) | Records durable one-shot `panelConnectedAt` ONLY when `surface === 'aux_pane'`. Returns pure-read `sanitizeAnalysisOutput(data, { surface: 'app' })` (`recentConversations` populated only when `includeRecent: true`). |
 | `app_update_prefs` | App-only (requires MCP Apps capability) | `targetLimit?` (`null` or `32_000..2_097_152`), `thresholdAction?`, `inlineBarMode?`, `autoOpenOnNewChat?` (bool, global), `language?` (`auto` + 15 codes), `hostLocale?`, `conversationId?`, `saveAsDefault?` | Saves prefs under cross-process lock (`withStateLock('prefs')`) with prototype-safe maps (`Object.create(null)` + `Object.hasOwn`). Rejects `__proto__`/`constructor`/`prototype`. |
 | `app_reset_guard` | App-only (requires MCP Apps capability) | `conversationId` (required `CONV_ID_RE`) | Clears one-shot `guardCycle` under cross-process lock in `conv/<convId>.json`, returns updated sanitized `structuredContent`. |
+| `app_set_compact_continue` | App-only (requires MCP Apps capability) | `conversationId` (required `CONV_ID_RE`), `armed` (bool), `language?` | Arms or disarms one-shot 15-minute `pendingCompactContinue` flag consumed by `Stop` hook right after native `CHECKPOINT`. |
+| `app_manage_update` | App-only (requires MCP Apps capability) | `action` (`status` \| `check` \| `apply` \| `dismiss`), `version?`, `language?` | Checks GitHub release metadata (`raw.githubusercontent.com`), dismisses a version notice, or runs verified user-confirmed 1-click update on GitHub-installed copies (refused on Marketplace/dev installs). |
 
-All 4 handlers are wrapped in `try/catch` and return structured MCP error responses (`isError: true`) on validation or I/O failures without crashing the stdio server.
+All 6 handlers are wrapped in `try/catch` and return structured MCP error responses (`isError: true`) on validation or I/O failures without crashing the stdio server.
 
 ---
 

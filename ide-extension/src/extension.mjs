@@ -22,6 +22,14 @@ import {
   setPendingCompactContinue,
   t,
 } from '../../plugin/lib/analyzer.mjs';
+import {
+  RELEASES_PAGE_URL,
+  applyUpdateNow,
+  checkForUpdatesNow,
+  dismissUpdateVersion,
+  getCachedUpdateStatus,
+  maybeRefreshUpdateCheckInBackground,
+} from '../../plugin/lib/updater.mjs';
 
 const VIEW_ID = 'contextMonitor.panelView';
 const STATUS_POLL_FOCUSED_MS = 2500;
@@ -30,6 +38,7 @@ const RECENT_MATCH_LIMIT = 50;
 const ALLOWED_EXTERNAL_URLS = new Map([
   ['https://metamind.vip', 'https://metamind.vip'],
   ['https://t.me/metamindvip', 'https://t.me/metamindvip'],
+  [RELEASES_PAGE_URL, RELEASES_PAGE_URL],
 ]);
 
 function getThemeMode() {
@@ -406,7 +415,7 @@ class ContextMonitorViewProvider {
 
       if (msg.type === 'cm:toolCall' && typeof msg.id === 'number') {
         try {
-          const result = this._handleToolCall(msg.name, msg.arguments || {});
+          const result = await this._handleToolCall(msg.name, msg.arguments || {});
           this._postMsg(webviewView, {
             type: 'cm:toolResponse',
             id: msg.id,
@@ -508,7 +517,7 @@ class ContextMonitorViewProvider {
     return data;
   }
 
-  _handleToolCall(name, args) {
+  async _handleToolCall(name, args) {
     if (name === 'app_get_context_state') {
       const cidCheck = validateOptionalConvId(args?.conversationId);
       if (!cidCheck.valid) {
@@ -520,7 +529,18 @@ class ContextMonitorViewProvider {
       if (data?.rollingUsage) {
         this._onRollingUsage?.(data.rollingUsage);
       }
-      return { structuredContent: sanitizeAnalysisOutput(data, { surface: 'ide' }), isError: false };
+      maybeRefreshUpdateCheckInBackground({ prefs: data.prefs });
+      const updateInfo = getCachedUpdateStatus({
+        lang: data.language || 'en',
+        prefs: data.prefs,
+      });
+      return {
+        structuredContent: {
+          ...sanitizeAnalysisOutput(data, { surface: 'ide' }),
+          updateInfo,
+        },
+        isError: false,
+      };
     }
 
     if (name === 'app_update_prefs') {
@@ -535,6 +555,9 @@ class ContextMonitorViewProvider {
           ...('thresholdAction' in args ? { thresholdAction: args.thresholdAction } : {}),
           ...('inlineBarMode' in args ? { inlineBarMode: args.inlineBarMode } : {}),
           ...(typeof args?.autoOpenOnNewChat === 'boolean' ? { autoOpenOnNewChat: args.autoOpenOnNewChat } : {}),
+          ...(typeof args?.autoCheckUpdates === 'boolean' || args?.autoCheckUpdates === null
+            ? { autoCheckUpdates: args.autoCheckUpdates }
+            : {}),
           ...(typeof args?.language === 'string' ? { language: args.language } : {}),
           ...(typeof args?.hostLocale === 'string' ? { hostLocale: args.hostLocale } : {}),
         },
@@ -548,7 +571,17 @@ class ContextMonitorViewProvider {
         this._onRollingUsage?.(data.rollingUsage);
       }
       this._onRequestStatusPoll?.();
-      return { structuredContent: sanitizeAnalysisOutput(data, { surface: 'ide' }), isError: false };
+      const updateInfo = getCachedUpdateStatus({
+        lang: data.language || 'en',
+        prefs: data.prefs,
+      });
+      return {
+        structuredContent: {
+          ...sanitizeAnalysisOutput(data, { surface: 'ide' }),
+          updateInfo,
+        },
+        isError: false,
+      };
     }
 
     if (name === 'app_reset_guard') {
@@ -579,6 +612,26 @@ class ContextMonitorViewProvider {
         structuredContent: { ok: Boolean(res.ok), armed: Boolean(res.armed), expiresAt: res.expiresAt },
         isError: !res.ok,
       };
+    }
+
+    if (name === 'app_manage_update') {
+      const lang = typeof args?.language === 'string' ? args.language : resolveLanguage(loadPrefs(null).language, vscode.env.language || '');
+      if (args?.action === 'status') {
+        return { structuredContent: { ok: true, status: getCachedUpdateStatus({ lang }) }, isError: false };
+      }
+      if (args?.action === 'dismiss') {
+        const ok = dismissUpdateVersion(args?.version || '');
+        return { structuredContent: { ok, status: getCachedUpdateStatus({ lang }) }, isError: false };
+      }
+      if (args?.action === 'check') {
+        const res = await checkForUpdatesNow({ lang, force: false });
+        return { structuredContent: res, isError: false };
+      }
+      if (args?.action === 'apply') {
+        const res = await applyUpdateNow({ lang, skipRefresh: false });
+        return { structuredContent: res, isError: false };
+      }
+      return { isError: true, structuredContent: { ok: false, error: 'Unsupported update action' } };
     }
 
     return { isError: true, structuredContent: { ok: false, error: `Unknown tool: ${name}` } };
@@ -641,6 +694,10 @@ export function activate(context) {
       md.appendMarkdown(
         `- **${t(lang, 'usage5hPill')} / ${t(lang, 'usage7dPill')}:** ${formatTokens(rolling.last5h.activeTokens, lang)} / ${formatTokens(rolling.last7d.activeTokens, lang)}\n`,
       );
+    }
+    const upd = getCachedUpdateStatus({ lang, prefs: data.prefs });
+    if (upd.updateAvailable && !upd.dismissed && upd.latestVersion) {
+      md.appendMarkdown(`\n✨ **${t(lang, 'updateBannerTitle', { latest: upd.latestVersion })}** (${t(lang, 'updateBannerCurrent', { current: upd.currentVersion })})\n`);
     }
     statusBar.tooltip = md;
   };

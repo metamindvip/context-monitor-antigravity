@@ -1,12 +1,14 @@
 # Privacy policy — Context Monitor by Meta Mind
 
-**Effective date:** December 7, 2026  
+**Effective date:** December 20, 2026  
 **Publisher:** David Pham — **Meta Mind** (<https://metamind.vip>)  
 **Contact:** <contact@metamind.vip>
 
-Context Monitor is built on a **local-only, zero-telemetry architecture**: the plugin makes **zero outbound internet requests** and sends **zero analytics or telemetry** to Meta Mind or any third-party server.
+Context Monitor is built on a **local-only telemetry, zero-analytics architecture**: your transcripts, prompts, workspace names, and token metrics **never leave your device**, and the plugin sends **zero analytics, user IDs, or telemetry** to Meta Mind or any third-party server.
 
-This policy documents the **plugin–host boundary** so you can inspect what stays on your local disk versus what minimal summary data is returned to your Antigravity host.
+For **GitHub installations**, Context Monitor includes an optional, read-only daily version check against GitHub (automatically disabled on Antigravity Marketplace installs and toggleable OFF in Settings for 100% offline operation) plus a user-confirmed **1-click Update** button (never downloads or modifies code silently without your click).
+
+This policy documents the **plugin–host boundary** and optional GitHub update check so you can inspect every byte read, stored, or fetched.
 
 ---
 
@@ -21,7 +23,10 @@ To compute real-time context window and token metrics, Context Monitor reads onl
 Context Monitor runs locally as a stdio MCP server and lifecycle hook inside Google Antigravity. How the Antigravity host routes or stores tool results and hook outputs is governed by Google Antigravity's own privacy policy. At the plugin–host boundary, Context Monitor minimizes exposure:
 - **Model-visible `open_context_monitor` tool result:** Returns only a strict 10-key allowlist (`ok`, `minimal`, `hasData`, `language`, `conversationId`, `workspaceName`, `model: { displayName, contextWindow }`, numeric `exact` counters, integer `counts`, `updatedAt`). It **omits** conversation `title` / first user prompt, `turnHistory`, `topSteps`, `squad`, `env` lists, `prefs`, `guard`, `hostName`, local transcript paths, local workspace parent paths, MCP commands/URLs, and other conversations (`recentConversations`). Full dashboard details are hydrated through the app-only `app_get_context_state` tool.
 - **Auto-open hook instruction (`PreInvocation`):** Sends only `{ conversationId, silent: true }` (no local `workspacePath` or user prompt text).
-- **App-only UI helpers (`app_get_context_state`, `app_update_prefs`, `app_reset_guard`, `app_set_compact_continue`):** Hidden and rejected on text-only clients (such as Antigravity CLI) via SEP-1865 MCP Apps capability negotiation. By default `app_get_context_state` returns only the current conversation (`includeRecent: false`); the list of recent conversation titles is loaded only on demand when you open the conversation switcher dropdown.
+- **App-only UI helpers (`app_get_context_state`, `app_update_prefs`, `app_reset_guard`, `app_set_compact_continue`, `app_manage_update`):** Hidden and rejected on text-only clients (such as Antigravity CLI) via SEP-1865 MCP Apps capability negotiation. By default `app_get_context_state` returns only the current conversation (`includeRecent: false`); the list of recent conversation titles is loaded only on demand when you open the conversation switcher dropdown.
+- **Optional GitHub update check & user-confirmed 1-click update (`plugin/lib/updater.mjs`):**
+  - **Version check (read-only, max once per 24h):** On GitHub-installed copies (detected via `.install-manifest.json`), when **Auto-check updates** is enabled (or when you click **Check** / run `cli.mjs --check-update`), the local Node runtime sends a single read-only HTTPS GET request to `https://raw.githubusercontent.com/metamindvip/context-monitor-antigravity/main/release-notes.json` (falling back to `plugin/plugin.json`) with only a minimal `User-Agent: context-monitor/<version>` header (no cookies, no user/device IDs, no workspace or token data). This check is **automatically disabled by default on Marketplace (`agy plugin`) installs** and can be toggled OFF anytime in Settings for 100% offline mode.
+  - **User-confirmed 1-click update:** Only when you explicitly click **Update now** in the UI (or run `cli.mjs --update`) on a GitHub-installed copy does the updater download the tagged release archive from strict allowlisted HTTPS GitHub hosts (`codeload.github.com` / `github.com`), verify archive path safety (no symlinks/path traversal) and exact version match, and run the staged atomic installer with automatic rollback. It never downloads or overwrites code silently in the background, and self-update is disabled on Marketplace and local dev git checkouts.
 - **Optional installer local refresh:** When installed from a checkout inside an Antigravity terminal with `ANTIGRAVITY_LS_ADDRESS` and `ANTIGRAVITY_CSRF_TOKEN` set (unless `--skip-refresh` is passed), `install.mjs` sends one local HTTP POST to `RefreshMcpServers` strictly on validated loopback hosts (`127.0.0.1`, `::1`, `localhost`) with redirects disabled (`redirect: 'manual'`). Non-loopback hosts and redirects are refused before any header is sent.
 
 ## 3. Data stored locally (inventory and retention)
@@ -32,7 +37,8 @@ Context Monitor writes only small JSON preference and session-tracking files on 
   3. `~/.gemini/config/context-monitor-state/` (shared across GitHub App install, standalone Antigravity IDE `.vsix`, and Terminal CLI).
   *(Read-only migration fallback also reads legacy `v3.4.0` `~/.gemini/config/plugins/context-monitor/.state/` when `CONTEXT_MONITOR_STATE_DIR` is not overridden. During default uninstall without `--remove-data`, any remaining legacy `.state/` files are migrated to the resolved preserved state directory with SHA-256 verification before the plugin directory is removed.)*
 - **Exact stored files and fields:**
-  - `prefs.json`: Global defaults (`targetLimit`, `thresholdAction`, `inlineBarMode`, `autoOpenOnNewChat`, `language`, `hostLocale`) and per-conversation overrides (`perConversation`, LRU-capped at 60 chats).
+  - `prefs.json`: Global defaults (`targetLimit`, `thresholdAction`, `inlineBarMode`, `autoOpenOnNewChat`, `autoCheckUpdates`, `language`, `hostLocale`) and per-conversation overrides (`perConversation`, LRU-capped at 60 chats).
+  - `update-check.json`: Cached GitHub latest version check timestamp, version tag, localized short release note, and dismissed version (no user or workspace data).
   - `conv/<conversationId>.json`: Structural session metadata (`conversationId`, `workspacePaths`, `cwd`, `transcriptPath`, `modelName`, `lastEvent`, `invocationNum`, verified `isChild` flag, one-shot `autoOpen*`/`panelConnected*`/`pendingCompactContinue*` timestamps, `lastInlineBarKey`, `guardCycle`). **Raw user prompt text (`lastUserInput`) is not persisted.** Pruned automatically to the 60 most recent chats.
   - `active.json`: Last verified non-child `activeConversationId` and timestamp.
   - `guard-history.json`: Threshold event entries (`at`, `conversationId`, `workspaceName`, `tokens`, `limit`, `action`), capped at 40 entries.
@@ -44,7 +50,7 @@ Context Monitor writes only small JSON preference and session-tracking files on 
 - **Standalone HTML CSP:** `plugin/server/ui.html` embeds a build-time `<meta http-equiv="Content-Security-Policy">` with `default-src 'none'` and the exact SHA-256 hash (`script-src 'sha256-...'`) of the single inline script bundle.
 - **Antigravity IDE Webview CSP:** `ide-extension/dist/extension.cjs` replaces the static meta with a per-render cryptographic nonce (`script-src 'nonce-...'`, `localResourceRoots: []`).
 - **Shared secret redaction (MCP, IDE, and CLI):** All surfaces share `sanitizeAnalysisOutput()` — HTTP(S) MCP URLs are stripped to origin-only internally and omitted along with `command` from surface outputs (including `cli.mjs --json`), preventing tokens in URL pathnames, query strings, or command arguments from leaking into reports or JSON snapshots.
-- **External links:** Clicking `Meta Mind` or `metamind.vip` in the footer explicitly asks the host (`app.openLink` / `vscode.env.openExternal`) to open `https://t.me/metamindvip` or `https://metamind.vip` in your browser; no other external URLs are opened.
+- **External links:** Clicking `Meta Mind`, `metamind.vip`, or `What's new` explicitly asks the host (`app.openLink` / `vscode.env.openExternal`) to open `https://t.me/metamindvip`, `https://metamind.vip`, or `https://github.com/metamindvip/context-monitor-antigravity/releases` in your browser; no other external URLs are opened.
 
 ## 5. Retention and optional data deletion
 All state remains on your computer until you choose to delete it. Standard uninstall removes installed plugin code while preserving saved local state, including legacy `.state/` files inside older plugin installations:

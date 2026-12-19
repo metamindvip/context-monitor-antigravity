@@ -482,6 +482,7 @@ const BASE_DEFAULTS = {
   thresholdAction: 'auto_compact', // 'auto_compact' | 'pause_at_limit' | 'warn_only'
   inlineBarMode: 'turn', // 'turn' | 'step' | 'off'
   autoOpenOnNewChat: true, // global: auto-open side panel on Turn 1 of every new root chat
+  autoCheckUpdates: null, // global: null = smart default (ON for GitHub install, OFF for Marketplace), or explicit boolean
   language: 'auto', // global: 'auto' (sync Antigravity hostLocale -> fallback 'en') | one of 15 supported codes
   hostLocale: '', // global: last observed hostContext.locale from Antigravity
 };
@@ -655,7 +656,7 @@ export function withStateLock(lockKey, fn, opts = {}) {
   return withDirFileLock(join(STATE_DIR, '.locks'), lockKey, fn, opts);
 }
 
-function readJsonSafe(filePath, fallback, { throwOnParseError = false } = {}) {
+export function readJsonSafe(filePath, fallback, { throwOnParseError = false } = {}) {
   let lastErr = null;
   for (let attempt = 0; attempt < 5; attempt++) {
     try {
@@ -679,7 +680,7 @@ function readJsonSafe(filePath, fallback, { throwOnParseError = false } = {}) {
   return fallback;
 }
 
-function writeJsonAtomic(filePath, data, { throwOnError = false } = {}) {
+export function writeJsonAtomic(filePath, data, { throwOnError = false } = {}) {
   ensureStateDir();
   const parentDir = dirname(filePath);
   if (!existsSync(parentDir)) {
@@ -756,6 +757,16 @@ function normalizePrefBlock(raw, fallback = BASE_DEFAULTS, { includeGlobal = fal
         : BASE_DEFAULTS.autoOpenOnNewChat;
     const autoOpenOnNewChat =
       typeof obj.autoOpenOnNewChat === 'boolean' ? obj.autoOpenOnNewChat : fallbackAutoOpen;
+    const fallbackAutoUpdate =
+      typeof fallback.autoCheckUpdates === 'boolean' || fallback.autoCheckUpdates === null
+        ? fallback.autoCheckUpdates
+        : BASE_DEFAULTS.autoCheckUpdates;
+    const autoCheckUpdates =
+      typeof obj.autoCheckUpdates === 'boolean'
+        ? obj.autoCheckUpdates
+        : obj.autoCheckUpdates === null
+          ? null
+          : fallbackAutoUpdate;
     const fallbackLang = isValidPrefLanguage(fallback.language) ? fallback.language : BASE_DEFAULTS.language;
     const language = isValidPrefLanguage(obj.language) ? obj.language : fallbackLang;
     const fallbackHostLocale = typeof fallback.hostLocale === 'string' ? fallback.hostLocale : '';
@@ -763,7 +774,15 @@ function normalizePrefBlock(raw, fallback = BASE_DEFAULTS, { includeGlobal = fal
       typeof obj.hostLocale === 'string' && obj.hostLocale.trim().length <= 32
         ? obj.hostLocale.trim()
         : fallbackHostLocale;
-    return { targetLimit, thresholdAction, inlineBarMode, autoOpenOnNewChat, language, hostLocale };
+    return {
+      targetLimit,
+      thresholdAction,
+      inlineBarMode,
+      autoOpenOnNewChat,
+      autoCheckUpdates,
+      language,
+      hostLocale,
+    };
   }
 
   return { targetLimit, thresholdAction, inlineBarMode };
@@ -871,6 +890,7 @@ export function loadPrefs(conversationId = null) {
       ...store.defaults,
       ...store.perConversation[conversationId],
       autoOpenOnNewChat: store.defaults.autoOpenOnNewChat,
+      autoCheckUpdates: store.defaults.autoCheckUpdates,
       language: store.defaults.language,
       hostLocale: store.defaults.hostLocale,
       resolvedLanguage,
@@ -900,20 +920,24 @@ export function savePrefs(patch, { conversationId = null, saveAsDefault = false 
     store.updatedAtMs = nextUpdatedAtMs;
 
     const hasAutoOpen = Boolean(patch && typeof patch.autoOpenOnNewChat === 'boolean');
+    const hasAutoCheckUpdates = Boolean(
+      patch && (typeof patch.autoCheckUpdates === 'boolean' || patch.autoCheckUpdates === null),
+    );
     const hasLanguage = Boolean(patch && isValidPrefLanguage(patch.language));
     const hasHostLocale = Boolean(
       patch && typeof patch.hostLocale === 'string' && patch.hostLocale.trim().length <= 32,
     );
-    const hasGlobalPatch = hasAutoOpen || hasLanguage || hasHostLocale;
+    const hasGlobalPatch = hasAutoOpen || hasAutoCheckUpdates || hasLanguage || hasHostLocale;
     const hasPerChatPatch = Boolean(
       patch && ('targetLimit' in patch || 'thresholdAction' in patch || 'inlineBarMode' in patch),
     );
 
-    // Global-only update (autoOpenOnNewChat / language / hostLocale): update store.defaults without touching per-conversation overrides or guard cycles
+    // Global-only update (autoOpenOnNewChat / autoCheckUpdates / language / hostLocale): update store.defaults without touching per-conversation overrides or guard cycles
     if (hasGlobalPatch && !hasPerChatPatch && !saveAsDefault) {
       store.defaults = {
         ...store.defaults,
         ...(hasAutoOpen ? { autoOpenOnNewChat: patch.autoOpenOnNewChat } : {}),
+        ...(hasAutoCheckUpdates ? { autoCheckUpdates: patch.autoCheckUpdates } : {}),
         ...(hasLanguage ? { language: patch.language } : {}),
         ...(hasHostLocale ? { hostLocale: patch.hostLocale.trim() } : {}),
       };
@@ -926,6 +950,7 @@ export function savePrefs(patch, { conversationId = null, saveAsDefault = false 
       store.defaults = {
         ...store.defaults,
         ...(hasAutoOpen ? { autoOpenOnNewChat: patch.autoOpenOnNewChat } : {}),
+        ...(hasAutoCheckUpdates ? { autoCheckUpdates: patch.autoCheckUpdates } : {}),
         ...(hasLanguage ? { language: patch.language } : {}),
         ...(hasHostLocale ? { hostLocale: patch.hostLocale.trim() } : {}),
       };
@@ -967,6 +992,7 @@ export function savePrefs(patch, { conversationId = null, saveAsDefault = false 
       return {
         ...normalized,
         autoOpenOnNewChat: store.defaults.autoOpenOnNewChat,
+        autoCheckUpdates: store.defaults.autoCheckUpdates,
         language: store.defaults.language,
         hostLocale: store.defaults.hostLocale,
         resolvedLanguage,
@@ -978,6 +1004,7 @@ export function savePrefs(patch, { conversationId = null, saveAsDefault = false 
     store.defaults = {
       ...normalized,
       autoOpenOnNewChat: store.defaults.autoOpenOnNewChat,
+      autoCheckUpdates: store.defaults.autoCheckUpdates,
       language: store.defaults.language,
       hostLocale: store.defaults.hostLocale,
     };
@@ -997,6 +1024,7 @@ export function savePrefs(patch, { conversationId = null, saveAsDefault = false 
     return {
       ...normalized,
       autoOpenOnNewChat: store.defaults.autoOpenOnNewChat,
+      autoCheckUpdates: store.defaults.autoCheckUpdates,
       language: store.defaults.language,
       hostLocale: store.defaults.hostLocale,
       resolvedLanguage,

@@ -1,4 +1,4 @@
-# Guia detalhado, funcionamento interno e solução de problemas — Context Monitor (`v3.5.1`)
+# Guia detalhado, funcionamento interno e solução de problemas — Context Monitor (`v3.6.0`)
 
 [← Visão geral e início rápido](./README.md) | [English Technical Guide](../HOW_IT_WORKS.md) | [Tiếng Việt](../vi/HUONG_DAN_CHI_TIET.md)
 

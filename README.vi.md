@@ -1,8 +1,8 @@
-# Context Monitor cho Google Antigravity (`v3.5.1`) — bởi Meta Mind
+# Context Monitor cho Google Antigravity (`v3.6.0`) — bởi Meta Mind
 
 [English](README.md) | **Tiếng Việt** | [简体中文](docs/zh-CN/README.md) | [繁體中文](docs/zh-TW/README.md) | [日本語](docs/ja/README.md) | [한국어](docs/ko/README.md) | [Español](docs/es/README.md) | [Français](docs/fr/README.md) | [Deutsch](docs/de/README.md) | [Português](docs/pt/README.md) | [Italiano](docs/it/README.md) | [Polski](docs/pl/README.md) | [Bahasa Indonesia](docs/id/README.md) | [ไทย](docs/th/README.md) | [हिन्दी](docs/hi/README.md)
 
-[![Phiên bản](https://img.shields.io/badge/phi%C3%AAn%20b%E1%BA%A3n-3.5.1-4f8ff7)](#tài-liệu-tham-khảo)
+[![Phiên bản](https://img.shields.io/badge/phi%C3%AAn%20b%E1%BA%A3n-3.6.0-4f8ff7)](#tài-liệu-tham-khảo)
 [![Google Antigravity](https://img.shields.io/badge/Google%20Antigravity-Plugin%20%2B%20MCP%20App%20(SEP--1865)-34a853)](#cơ-chế-hoạt-động-chính-xác)
 [![Đa ngôn ngữ](https://img.shields.io/badge/%C4%91a%20ng%C3%B4n%20ng%E1%BB%AF-15%20ng%C3%B4n%20ng%E1%BB%AF%20%2B%20Auto--Sync-9b72f2)](#hệ-thống-đa-ngôn-ngữ-15-ngôn-ngữ)
 [![Nền tảng](https://img.shields.io/badge/n%E1%BB%81n%20t%E1%BA%A3ng-Windows%20%C2%B7%20macOS%20%C2%B7%20Linux-52525b)](#cài-đặt-cập-nhật-và-gỡ-bỏ)

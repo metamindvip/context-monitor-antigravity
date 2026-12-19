@@ -1,4 +1,4 @@
-# Context Monitor 詳細ガイド・動作原理・トラブルシューティング（`v3.5.1`）
+# Context Monitor 詳細ガイド・動作原理・トラブルシューティング（`v3.6.0`）
 
 [← 概要とクイックスタート](./README.md) | [English Technical Guide](../HOW_IT_WORKS.md) | [Tiếng Việt](../vi/HUONG_DAN_CHI_TIET.md)
 

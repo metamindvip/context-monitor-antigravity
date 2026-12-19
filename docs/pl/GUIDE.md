@@ -1,4 +1,4 @@
-# Szczegółowy przewodnik, zasada działania i rozwiązywanie problemów — Context Monitor (`v3.5.1`)
+# Szczegółowy przewodnik, zasada działania i rozwiązywanie problemów — Context Monitor (`v3.6.0`)
 
 [← Przegląd i szybki start](./README.md) | [English Technical Guide](../HOW_IT_WORKS.md) | [Tiếng Việt](../vi/HUONG_DAN_CHI_TIET.md)
 

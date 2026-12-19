@@ -1,0 +1,21 @@
+{
+  "version": "3.6.0",
+  "url": "https://github.com/metamindvip/context-monitor-antigravity/releases",
+  "notes": {
+    "en": "Multilingual update alerts (15 languages + EN fallback) and 1-click verified updater for GitHub installs.",
+    "vi": "Thông báo cập nhật 15 ngôn ngữ (tự dự phòng tiếng Anh) và nút cập nhật 1 chạm an toàn cho bản GitHub.",
+    "id": "Notifikasi pembaruan 15 bahasa (cadangan EN) dan tombol perbarui 1-klik terverifikasi untuk instalasi GitHub.",
+    "de": "Mehrsprachige Update-Hinweise (15 Sprachen + EN-Fallback) und verifiziertes 1-Klick-Update für GitHub-Installationen.",
+    "es": "Alertas de actualización en 15 idiomas (respaldo EN) y actualización verificada en 1 clic para GitHub.",
+    "fr": "Alertes de mise à jour en 15 langues (repli EN) et mise à jour vérifiée en 1 clic pour GitHub.",
+    "it": "Avvisi di aggiornamento in 15 lingue (fallback EN) e aggiornamento verificato in 1 clic per GitHub.",
+    "pl": "Powiadomienia o aktualizacjach w 15 językach (zapasowy EN) i zweryfikowana aktualizacja 1 kliknięciem z GitHuba.",
+    "pt": "Alertas de atualização em 15 idiomas (fallback EN) e atualização verificada em 1 clique para GitHub.",
+    "hi": "15 भाषाओं में अपडेट सूचना (EN फ़ॉलबैक) और GitHub इंस्टॉल के लिए 1-क्लिक सत्यापित अपडेटर।",
+    "th": "แจ้งเตือนอัปเดต 15 ภาษา (สำรองภาษาอังกฤษ) และปุ่มอัปเดต 1 คลิกที่ปลอดภัยสำหรับติดตั้งจาก GitHub",
+    "ja": "15言語対応のアップデート通知（英語フォールバック付き）とGitHub版向け1クリック安全アップデート機能。",
+    "zh-CN": "支持15种语言的更新提醒（自动回退英语）及GitHub安装版一键安全更新。",
+    "zh-TW": "支援15種語言的更新提醒（自動備援英語）及GitHub安裝版一鍵安全更新。",
+    "ko": "15개 언어 업데이트 알림(영어 폴백 지원) 및 GitHub 설치용 원클릭 검증 업데이터."
+  }
+}

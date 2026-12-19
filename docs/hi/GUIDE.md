@@ -1,4 +1,4 @@
-# विस्तृत गाइड, कार्यप्रणाली और समस्या निवारण — Context Monitor (`v3.5.1`)
+# विस्तृत गाइड, कार्यप्रणाली और समस्या निवारण — Context Monitor (`v3.6.0`)
 
 [← अवलोकन और त्वरित शुरुआत (हिन्दी)](./README.md) | [English Technical Guide](../HOW_IT_WORKS.md) | [Tiếng Việt](../vi/HUONG_DAN_CHI_TIET.md)
 

@@ -22,7 +22,7 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { inflateRawSync } from 'node:zlib';
+import { gzipSync, inflateRawSync } from 'node:zlib';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const WORKSPACE_ROOT = resolve(__dirname, '..');
@@ -45,6 +45,7 @@ delete process.env.PLUGIN_DATA;
 delete process.env.ANTIGRAVITY_LS_ADDRESS;
 delete process.env.ANTIGRAVITY_CSRF_TOKEN;
 delete process.env.CONTEXT_MONITOR_UI_HTML;
+process.env.CONTEXT_MONITOR_DISABLE_UPDATE_CHECK = '1';
 
 function baseChildEnv(overrides = {}) {
   const effectiveHome = overrides.USERPROFILE || overrides.HOME || FAKE_HOME;
@@ -54,6 +55,7 @@ function baseChildEnv(overrides = {}) {
     USERPROFILE: effectiveHome,
     APPDATA: join(effectiveHome, 'AppData', 'Roaming'),
     LOCALAPPDATA: join(effectiveHome, 'AppData', 'Local'),
+    CONTEXT_MONITOR_DISABLE_UPDATE_CHECK: '1',
   };
   delete env.HOMEDRIVE;
   delete env.HOMEPATH;
@@ -72,6 +74,7 @@ function baseChildEnv(overrides = {}) {
 
 const analyzerMod = await import(pathToFileURL(join(PLUGIN_DIR, 'lib', 'analyzer.mjs')).href);
 const i18nMod = await import(pathToFileURL(join(PLUGIN_DIR, 'lib', 'i18n.mjs')).href);
+const updaterMod = await import(pathToFileURL(join(PLUGIN_DIR, 'lib', 'updater.mjs')).href);
 const installerMod = await import(pathToFileURL(join(WORKSPACE_ROOT, 'scripts', 'ide-extension-installer.mjs')).href);
 const {
   COMPACT_CONTINUE_CMD,
@@ -252,6 +255,7 @@ check('2. Syntax check all JS modules + UI & zero-npm Server bundle invariants',
   for (const rel of [
     'lib/i18n.mjs',
     'lib/analyzer.mjs',
+    'lib/updater.mjs',
     'hooks/track-context.mjs',
     'server/mcp-server.mjs',
     'server/mcp-server.bundle.mjs',
@@ -274,6 +278,8 @@ check('2. Syntax check all JS modules + UI & zero-npm Server bundle invariants',
   const scriptCloseCount = (html.match(/<\/script/gi) || []).length;
   assert.equal(scriptCloseCount, 1, `Expected 1 </script tag in ui.html, found ${scriptCloseCount}`);
   assert.ok(html.includes('toggle-auto-open'), 'ui.html must include toggle-auto-open switch');
+  assert.ok(html.includes('toggle-auto-update'), 'ui.html must include toggle-auto-update switch');
+  assert.ok(html.includes('btn-check-update'), 'ui.html must include btn-check-update control');
   assert.ok(html.includes('btn-lang-picker'), 'ui.html must include btn-lang-picker control');
 
   const mcpCfg = JSON.parse(readFileSync(join(PLUGIN_DIR, 'mcp_config.json'), 'utf8'));
@@ -466,7 +472,7 @@ await checkAsync('6. MCP stdio server: initialize, tools/list, resources/read, s
     assert.equal(init.result?.serverInfo?.version, manifest.version);
 
     const tools = await rpc(2, 'tools/list');
-    assert.equal(tools.result?.tools?.length, 5, 'Expected 5 MCP tools for MCP Apps client');
+    assert.equal(tools.result?.tools?.length, 6, 'Expected 6 MCP tools for MCP Apps client');
 
     const uiRes = await rpc(3, 'resources/read', { uri: 'ui://context-monitor/panel.html' });
     const html = uiRes.result?.contents?.[0]?.text || '';
@@ -2760,7 +2766,7 @@ await checkAsync('18. [P1-05/P1-06/P1-09] Model redaction, no lastUserInput pers
       clientInfo: { name: 'antigravity-app', version: '1.0.0' },
     });
     const listApp = await appClient.rpc(2, 'tools/list');
-    assert.equal(listApp.result?.tools?.length, 5, 'MCP Apps client must see all 5 tools');
+    assert.equal(listApp.result?.tools?.length, 6, 'MCP Apps client must see all 6 tools');
 
     const pollDefault = await appClient.rpc(3, 'tools/call', {
       name: 'app_get_context_state',
@@ -4646,11 +4652,11 @@ await checkAsync('25. [GH-01/GH-03/GH-07 R3] Legacy .state/ preservation + reins
       const init = await client.rpc(1, 'initialize', {
         protocolVersion: '2024-11-05',
         capabilities: { extensions: { 'io.modelcontextprotocol/ui': { mimeTypes: ['text/html;profile=mcp-app'] } } },
-        clientInfo: { name: 'r3-verifier', version: '3.5.1' },
+        clientInfo: { name: 'r3-verifier', version: '3.6.0' },
       });
-      assert.equal(init?.result?.serverInfo?.version, '3.5.1');
+      assert.equal(init?.result?.serverInfo?.version, '3.6.0');
       const tools = await client.rpc(2, 'tools/list');
-      assert.equal(tools?.result?.tools?.length, 5);
+      assert.equal(tools?.result?.tools?.length, 6);
       const resRead = await client.rpc(3, 'resources/read', { uri: 'ui://context-monitor/panel.html' });
       assert.equal(resRead?.result?.contents?.[0]?.text, readFileSync(join(appDir, 'server', 'ui.html'), 'utf8'));
     } finally {
@@ -5006,7 +5012,7 @@ await checkAsync('25. [GH-01/GH-03/GH-07 R3] Legacy .state/ preservation + reins
       rootFiles: ['plugin.json', 'package.json', 'hooks.json', 'mcp_config.json'],
       runtimeDirs: ['lib', 'hooks', 'skills'],
       serverFiles: ['mcp-server.bundle.mjs', 'ui.html'],
-      version: '3.5.1',
+      version: '3.6.0',
       includeUninstall: true,
     });
     assert.equal(stg.ok, true, `createStagedPluginDir failed: ${stg.error}`);
@@ -5237,6 +5243,261 @@ check('Antigravity v2.42.0 & Gemini Helium: 512K window, rootConversationId, dis
   assert.ok(hydrogenBucket, 'gemini-4-hydrogen-tiered-high must normalize to Gemini 4 Hydrogen (High) in 5h byModel');
   const projBucket = h5Fork.byProject.find((b) => b.name === 'HeliumProj');
   assert.ok(projBucket && projBucket.activeTokens >= 77777 + 1111 + 4000 + 500, 'Child with hook parentConversationId must attribute tokens to parent project');
+});
+
+// 27. Multilingual Update Notifications (15 langs + EN fallback) & Verified 1-Click Updater (v3.6.0)
+await checkAsync('27. [v3.6.0] Multilingual update notifier, EN fallback, origin gating, tar safety & loopback 1-click update', async () => {
+  const {
+    compareSemver,
+    detectInstallContext,
+    dismissUpdateVersion,
+    extractTarGzSafe,
+    isAllowedUpdateUrl,
+    parseSemver,
+    pickLocalizedNote,
+    checkForUpdatesNow,
+    applyUpdateNow,
+    getCachedUpdateStatus,
+  } = updaterMod;
+
+  // 1) SemVer parsing & comparison
+  assert.equal(parseSemver('v3.6.0')?.normalized, '3.6.0');
+  assert.equal(parseSemver('not-a-ver'), null);
+  assert.equal(compareSemver('3.6.0', '3.5.1'), 1);
+  assert.equal(compareSemver('3.5.1', '3.6.0'), -1);
+  assert.equal(compareSemver('3.6.0', '3.6.0'), 0);
+
+  // 2) Strict HTTPS GitHub host allowlist
+  assert.equal(isAllowedUpdateUrl('https://raw.githubusercontent.com/metamindvip/context-monitor-antigravity/main/release-notes.json'), true);
+  assert.equal(isAllowedUpdateUrl('https://codeload.github.com/metamindvip/context-monitor-antigravity/tar.gz/refs/tags/v3.6.0'), true);
+  assert.equal(isAllowedUpdateUrl('https://evil.example.com/payload.tar.gz'), false, 'Non-GitHub HTTPS host must be blocked');
+  assert.equal(isAllowedUpdateUrl('http://raw.githubusercontent.com/a/b'), false, 'Plain HTTP to GitHub must be blocked');
+  assert.equal(isAllowedUpdateUrl('http://127.0.0.1:9999/test', { allowLoopbackForTest: false }), false, 'Loopback blocked in production');
+  assert.equal(isAllowedUpdateUrl('http://127.0.0.1:9999/test', { allowLoopbackForTest: true }), true, 'Loopback allowed only in test mode');
+
+  // 3) 15-language update strings & guaranteed English fallback (unknown / corrupt / prototype keys)
+  const releaseNotesJson = JSON.parse(readFileSync(join(WORKSPACE_ROOT, 'release-notes.json'), 'utf8'));
+  const manifest = JSON.parse(readFileSync(join(PLUGIN_DIR, 'plugin.json'), 'utf8'));
+  assert.equal(releaseNotesJson.version, manifest.version, 'release-notes.json version must match plugin.json');
+  for (const lang of i18nMod.SUPPORTED_LANG_CODES) {
+    assert.ok(releaseNotesJson.notes[lang]?.length > 10, `release-notes.json missing localized note for ${lang}`);
+    assert.ok(i18nMod.t(lang, 'updateBannerTitle', { latest: '3.6.0' }).includes('3.6.0'));
+  }
+  assert.equal(
+    pickLocalizedNote(releaseNotesJson.notes, 'vi'),
+    releaseNotesJson.notes.vi,
+    'Vietnamese user must get exact Vietnamese release highlight',
+  );
+  assert.equal(
+    pickLocalizedNote(releaseNotesJson.notes, 'xx-UNKNOWN'),
+    releaseNotesJson.notes.en,
+    'Unknown locale MUST cleanly fall back to English release highlight',
+  );
+  assert.equal(
+    pickLocalizedNote({ en: 'English fallback note' }, 'ja'),
+    'English fallback note',
+    'Missing language key in notes map MUST fall back to English',
+  );
+  assert.equal(
+    i18nMod.t('__proto__', 'updateBannerTitle', { latest: '3.6.0' }),
+    'Update available: v3.6.0',
+    'Prototype-polluted lang MUST fall back safely to English',
+  );
+
+  // 4) Install origin gating: GitHub vs Dev vs Marketplace
+  const origTestRoot = join(TEMP_DIR, 'v360-origin-test');
+  const ghDir = join(origTestRoot, 'gh-plugin');
+  const mktDir = join(origTestRoot, 'mkt-plugin');
+  mkdirSync(ghDir, { recursive: true });
+  mkdirSync(mktDir, { recursive: true });
+  writeFileSync(join(ghDir, 'plugin.json'), JSON.stringify({ name: 'context-monitor', version: '3.5.0' }), 'utf8');
+  writeFileSync(
+    join(ghDir, '.install-manifest.json'),
+    JSON.stringify({ pluginId: 'context-monitor', launcherMode: 'win32-execpath', installedAt: new Date().toISOString() }),
+    'utf8',
+  );
+  writeFileSync(join(mktDir, 'plugin.json'), JSON.stringify({ name: 'context-monitor', version: '3.5.0' }), 'utf8');
+
+  const ghCtx = detectInstallContext({ pluginRoot: ghDir, homeDir: FAKE_HOME });
+  assert.equal(ghCtx.origin, 'github');
+  assert.equal(ghCtx.canSelfUpdate, true);
+  assert.equal(ghCtx.defaultAutoCheck, true);
+
+  const mktCtx = detectInstallContext({ pluginRoot: mktDir, homeDir: FAKE_HOME });
+  assert.equal(mktCtx.origin, 'marketplace');
+  assert.equal(mktCtx.canSelfUpdate, false, 'Marketplace installs MUST disable self-overwrite');
+  assert.equal(mktCtx.defaultAutoCheck, false, 'Marketplace installs MUST disable auto-check by default');
+
+  const devCtx = detectInstallContext({ pluginRoot: PLUGIN_DIR, homeDir: FAKE_HOME });
+  assert.equal(devCtx.origin, 'dev');
+  assert.equal(devCtx.canSelfUpdate, false, 'Dev git checkout MUST disable self-overwrite');
+
+  // 5) Pure-Node tar.gz extractor security (valid + Zip-Slip + absolute path + symlink rejection)
+  function makeTarEntry(name, contentBuf, typeflag = '0') {
+    const hdr = Buffer.alloc(512, 0);
+    Buffer.from(name, 'utf8').copy(hdr, 0, 0, Math.min(100, Buffer.byteLength(name)));
+    Buffer.from('0000644\0', 'ascii').copy(hdr, 100);
+    Buffer.from('0000000\0', 'ascii').copy(hdr, 108);
+    Buffer.from('0000000\0', 'ascii').copy(hdr, 116);
+    Buffer.from(`${contentBuf.length.toString(8).padStart(11, '0')}\0`, 'ascii').copy(hdr, 124);
+    Buffer.from(`${Math.floor(Date.now() / 1000).toString(8).padStart(11, '0')}\0`, 'ascii').copy(hdr, 136);
+    Buffer.from('        ', 'ascii').copy(hdr, 148);
+    hdr[156] = typeflag.charCodeAt(0);
+    Buffer.from('ustar\0', 'ascii').copy(hdr, 257);
+    Buffer.from('00', 'ascii').copy(hdr, 263);
+    let chksum = 0;
+    for (let i = 0; i < 512; i++) chksum += hdr[i];
+    Buffer.from(`${chksum.toString(8).padStart(6, '0')}\0 `, 'ascii').copy(hdr, 148);
+    const padLen = (512 - (contentBuf.length % 512)) % 512;
+    return Buffer.concat([hdr, contentBuf, Buffer.alloc(padLen, 0)]);
+  }
+  function buildTarGz(entries) {
+    const chunks = entries.map((e) => makeTarEntry(e.name, Buffer.isBuffer(e.data) ? e.data : Buffer.from(e.data, 'utf8'), e.type || '0'));
+    chunks.push(Buffer.alloc(1024, 0));
+    return gzipSync(Buffer.concat(chunks));
+  }
+
+  const tarSafeOut = join(TEMP_DIR, 'v360-tar-safe');
+  mkdirSync(tarSafeOut, { recursive: true });
+  extractTarGzSafe(
+    buildTarGz([{ name: 'repo-v3.6.0/hello/world.txt', data: 'ok-content' }]),
+    tarSafeOut,
+  );
+  assert.equal(readFileSync(join(tarSafeOut, 'hello', 'world.txt'), 'utf8'), 'ok-content');
+
+  for (const [label, badEntry] of [
+    ['Zip-Slip .. traversal', { name: 'repo-v3.6.0/../../escape.txt', data: 'evil' }],
+    ['Absolute path', { name: '/etc/passwd', data: 'evil' }],
+    ['Symlink entry', { name: 'repo-v3.6.0/link', data: '', type: '2' }],
+    ['Hardlink entry', { name: 'repo-v3.6.0/hlink', data: '', type: '1' }],
+  ]) {
+    const badOut = join(TEMP_DIR, `v360-tar-bad-${Date.now()}-${Math.random().toString(16).slice(2, 6)}`);
+    mkdirSync(badOut, { recursive: true });
+    assert.throws(
+      () => extractTarGzSafe(buildTarGz([badEntry]), badOut),
+      new RegExp('Unsafe|rejected', 'i'),
+      `extractTarGzSafe MUST reject ${label}`,
+    );
+  }
+
+  // 6) End-to-end local loopback HTTP update simulation (check -> dismiss -> 1-click verified install!)
+  const e2eRoot = join(TEMP_DIR, 'v360-e2e-update');
+  const e2eTarget = join(e2eRoot, 'installed-cm');
+  const e2eState = join(e2eRoot, 'state');
+  mkdirSync(e2eState, { recursive: true });
+  writeFileSync(join(e2eState, 'prefs.json'), JSON.stringify({ defaults: { targetLimit: 250000, language: 'vi' }, perConversation: {} }), 'utf8');
+
+  // Install current workspace as initial v3.5.0-tagged copy first
+  const seedInstall = spawnSync(
+    process.execPath,
+    [join(WORKSPACE_ROOT, 'install.mjs'), '--target', e2eTarget, '--skip-ide', '--skip-refresh'],
+    { encoding: 'utf8', env: baseChildEnv({ CONTEXT_MONITOR_STATE_DIR: e2eState }) },
+  );
+  assert.equal(seedInstall.status, 0, `Seed install failed:\n${seedInstall.stderr}`);
+  // Downgrade installed plugin.json version to 3.5.0 to simulate an older user installation
+  const seededManPath = join(e2eTarget, 'plugin.json');
+  const seededMan = JSON.parse(readFileSync(seededManPath, 'utf8'));
+  seededMan.version = '3.5.0';
+  writeFileSync(seededManPath, JSON.stringify(seededMan, null, 2), 'utf8');
+
+  // Package a real .tar.gz of the current v3.6.0 workspace files needed by install.mjs
+  const tarEntries = [];
+  const addFileToTar = (relPath) => {
+    const abs = join(WORKSPACE_ROOT, relPath);
+    if (existsSync(abs)) {
+      tarEntries.push({ name: `context-monitor-antigravity-3.6.0/${relPath.replace(/\\/g, '/')}`, data: readFileSync(abs) });
+    }
+  };
+  const addDirToTar = (relDir) => {
+    const absDir = join(WORKSPACE_ROOT, relDir);
+    if (!existsSync(absDir)) return;
+    for (const ent of readdirSync(absDir, { withFileTypes: true })) {
+      if (ent.name === 'node_modules' || ent.name === '.state' || ent.name === 'dist') continue;
+      const childRel = join(relDir, ent.name);
+      if (ent.isDirectory()) addDirToTar(childRel);
+      else addFileToTar(childRel);
+    }
+  };
+  for (const f of ['install.mjs', 'uninstall.mjs', 'LICENSE', 'NOTICE', 'TRADEMARK.md', 'THIRD_PARTY_NOTICES.md', 'release-notes.json']) {
+    addFileToTar(f);
+  }
+  addFileToTar('scripts/ide-extension-installer.mjs');
+  addDirToTar('plugin');
+  const releaseTarGz = buildTarGz(tarEntries);
+
+  const server = createServer((req, res) => {
+    if (req.url === '/release-notes.json') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(releaseNotesJson));
+      return;
+    }
+    if (req.url === '/release.tar.gz') {
+      res.writeHead(200, { 'Content-Type': 'application/gzip' });
+      res.end(releaseTarGz);
+      return;
+    }
+    res.writeHead(404);
+    res.end('not found');
+  });
+
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const port = server.address().port;
+  try {
+    const simCtx = detectInstallContext({ pluginRoot: e2eTarget, homeDir: FAKE_HOME });
+    assert.equal(simCtx.origin, 'github');
+    assert.equal(simCtx.currentVersion, '3.5.0');
+
+    const chkVi = await checkForUpdatesNow({
+      lang: 'vi',
+      force: true,
+      metadataUrl: `http://127.0.0.1:${port}/release-notes.json`,
+      fallbackManifestUrl: null,
+      allowLoopbackForTest: true,
+      installCtx: simCtx,
+    });
+    assert.equal(chkVi.ok, true);
+    assert.equal(chkVi.status.updateAvailable, true);
+    assert.equal(chkVi.status.latestVersion, manifest.version);
+    assert.equal(chkVi.status.note, releaseNotesJson.notes.vi, 'Check in VI must return VI highlight');
+
+    const stUnknown = getCachedUpdateStatus({ lang: 'zz-FAKE', installCtx: simCtx });
+    assert.equal(stUnknown.note, releaseNotesJson.notes.en, 'Unknown lang must fall back to EN highlight');
+
+    assert.equal(dismissUpdateVersion(manifest.version), true);
+    assert.equal(getCachedUpdateStatus({ lang: 'vi', installCtx: simCtx }).dismissed, true);
+
+    const applyRes = await applyUpdateNow({
+      lang: 'vi',
+      installCtx: simCtx,
+      metadataUrl: `http://127.0.0.1:${port}/release-notes.json`,
+      fallbackManifestUrl: null,
+      archiveUrlOverride: `http://127.0.0.1:${port}/release.tar.gz`,
+      allowLoopbackForTest: true,
+      skipRefresh: true,
+    });
+    assert.equal(applyRes.ok, true, `applyUpdateNow failed: ${applyRes.error}`);
+    assert.equal(applyRes.updatedFrom, '3.5.0');
+    assert.equal(applyRes.updatedTo, manifest.version);
+    assert.equal(applyRes.needsReopen, true);
+    assert.equal(JSON.parse(readFileSync(seededManPath, 'utf8')).version, manifest.version, 'Installed plugin.json must now be updated to 3.6.0');
+    assert.equal(JSON.parse(readFileSync(join(e2eState, 'prefs.json'), 'utf8')).defaults.targetLimit, 250000, '1-click update MUST preserve user prefs.json');
+
+    // Text-only MCP client MUST NEVER see or invoke app_manage_update
+    const textCli = spawnMcpClient(join(PLUGIN_DIR, 'server', 'mcp-server.bundle.mjs'), {
+      CONTEXT_MONITOR_STATE_DIR: e2eState,
+    });
+    try {
+      await textCli.rpc(1, 'initialize', { protocolVersion: '2024-11-05', capabilities: {}, clientInfo: { name: 'cli', version: '1.0' } });
+      const textTools = await textCli.rpc(2, 'tools/list');
+      assert.deepEqual((textTools.result?.tools || []).map((x) => x.name), ['open_context_monitor']);
+      const rejectUpd = await textCli.rpc(3, 'tools/call', { name: 'app_manage_update', arguments: { action: 'apply' } });
+      assert.equal(rejectUpd.result?.isError, true, 'Text-only client MUST be rejected from calling app_manage_update');
+    } finally {
+      textCli.close();
+    }
+  } finally {
+    await new Promise((r) => server.close(r));
+  }
 });
 
 // Cleanup
